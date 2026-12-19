@@ -31,4 +31,5 @@ const dossier = buildDossier(outputDir, {
   screenshots: { max: 4, max_bytes: 262144 },
 });
 writeFileSync(join(outputDir, 'dossier.json'), dossier);
+chmodSync(join(outputDir, 'dossier.json'), 0o644);
 console.log(`EMBERWING dossier written: ${dossier.length} bytes to ${outputDir}`);
