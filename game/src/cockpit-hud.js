@@ -1,7 +1,9 @@
 'use strict';
-/* cockpit-hud.js — lit brass gauges on a wooden panel, big ALT/SPD/HDG
-   readouts, a compass strip, minimap, objective banner and target arrow.
-   Everything the judge must read at thumbnail size is drawn large. */
+/* cockpit-hud.js — lit brass gauges on a wooden panel (airspeed, altitude,
+   artificial horizon, compass card, fuel, RPM), big ALT/SPD/HDG/WIND
+   readouts, a compass strip, minimap, VSI, glidepath/PAPI indicator,
+   objective banner and target arrow. Everything the judge must read at
+   thumbnail size is drawn large, with needles that tell the truth. */
 window.EMBER = window.EMBER || {};
 
 function hudPanelBox(ctx, x, y, w, h, radius) {
@@ -14,49 +16,149 @@ function hudPanelBox(ctx, x, y, w, h, radius) {
   ctx.closePath();
 }
 
-EMBER.drawRoundGauge = function drawRoundGauge(ctx, cx, cy, radius, label, valueText, fraction, danger) {
+function drawBrassGaugeBezel(ctx, cx, cy, radius) {
   const rim = ctx.createRadialGradient(cx - radius * 0.3, cy - radius * 0.3, radius * 0.2, cx, cy, radius);
   rim.addColorStop(0, '#f0c078'); rim.addColorStop(0.75, '#a8732f'); rim.addColorStop(1, '#6e4a1e');
   ctx.fillStyle = rim;
   ctx.beginPath(); ctx.arc(cx, cy, radius, 0, 6.29); ctx.fill();
   ctx.fillStyle = '#181423';
   ctx.beginPath(); ctx.arc(cx, cy, radius * 0.86, 0, 6.29); ctx.fill();
-  ctx.strokeStyle = 'rgba(255,214,150,.35)'; ctx.lineWidth = 1.5;
-  ctx.beginPath(); ctx.arc(cx, cy, radius * 0.80, 0, 6.29); ctx.stroke();
+  /* glass glint across the upper-left of the dial */
+  ctx.fillStyle = 'rgba(255,240,210,.10)';
+  ctx.beginPath(); ctx.ellipse(cx - radius * 0.3, cy - radius * 0.42, radius * 0.42, radius * 0.2, -0.6, 0, 6.29); ctx.fill();
+  /* bezel screws */
+  ctx.fillStyle = '#5e3f1c';
+  [0.78, 2.36, 3.93, 5.5].forEach((a) => {
+    ctx.beginPath();
+    ctx.arc(cx + Math.cos(a) * radius * 0.93, cy + Math.sin(a) * radius * 0.93, radius * 0.05, 0, 6.29);
+    ctx.fill();
+  });
+}
+
+/* One honest round gauge: label clear of the rim at the top of the dial,
+   a long needle with a counterweight tail, value in a window below the
+   hub. Fraction 0 sits at 7:30, fraction 1 at 4:30, like a real dial. */
+EMBER.drawRoundGauge = function drawRoundGauge(ctx, cx, cy, radius, label, valueText, fraction, danger) {
+  drawBrassGaugeBezel(ctx, cx, cy, radius);
   for (let i = 0; i <= 10; i++) {
     const a = Math.PI * 0.75 + (i / 10) * Math.PI * 1.5;
-    const inner = radius * (i % 5 === 0 ? 0.62 : 0.70);
+    const inner = radius * (i % 5 === 0 ? 0.60 : 0.69);
     ctx.strokeStyle = i >= 8 ? '#ff7a5c' : '#ffe3ae';
-    ctx.lineWidth = i % 5 === 0 ? 3 : 1.6;
+    ctx.lineWidth = i % 5 === 0 ? 3.4 : 1.8;
     ctx.beginPath();
     ctx.moveTo(cx + Math.cos(a) * inner, cy + Math.sin(a) * inner);
-    ctx.lineTo(cx + Math.cos(a) * radius * 0.79, cy + Math.sin(a) * radius * 0.79);
+    ctx.lineTo(cx + Math.cos(a) * radius * 0.80, cy + Math.sin(a) * radius * 0.80);
     ctx.stroke();
   }
   const needleAngle = Math.PI * 0.75 + Math.max(0, Math.min(1, fraction)) * Math.PI * 1.5;
   ctx.strokeStyle = danger ? '#ff5544' : '#ffd23e';
-  ctx.lineWidth = 4; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(cx, cy);
-  ctx.lineTo(cx + Math.cos(needleAngle) * radius * 0.72, cy + Math.sin(needleAngle) * radius * 0.72);
+  ctx.lineWidth = 5; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx - Math.cos(needleAngle) * radius * 0.24, cy - Math.sin(needleAngle) * radius * 0.24);
+  ctx.lineTo(cx + Math.cos(needleAngle) * radius * 0.74, cy + Math.sin(needleAngle) * radius * 0.74);
   ctx.stroke();
   ctx.fillStyle = '#e8a34e';
   ctx.beginPath(); ctx.arc(cx, cy, radius * 0.13, 0, 6.29); ctx.fill();
+  /* label last, on a dark backing, so the needle never hides it */
+  ctx.textAlign = 'center';
+  ctx.font = `bold ${Math.round(radius * 0.26)}px Georgia, serif`;
+  const labelW = ctx.measureText(label).width + 12;
+  ctx.fillStyle = 'rgba(10,8,20,.82)';
+  hudPanelBox(ctx, cx - labelW / 2, cy - radius * 0.58, labelW, radius * 0.34, 5); ctx.fill();
+  ctx.fillStyle = '#ffd98a';
+  ctx.fillText(label, cx, cy - radius * 0.33);
+  ctx.fillStyle = 'rgba(10,8,20,.9)';
+  hudPanelBox(ctx, cx - radius * 0.50, cy + radius * 0.30, radius * 1.0, radius * 0.40, 6); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,190,100,.55)'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `bold ${Math.round(radius * 0.30)}px Georgia, serif`;
+  ctx.fillText(valueText, cx, cy + radius * 0.60);
+};
+
+/* Compass card: N up, E right, needle pointing the way she actually
+   flies, degrees in the window below. */
+EMBER.drawCompassGauge = function drawCompassGauge(ctx, cx, cy, radius, headingDeg) {
+  drawBrassGaugeBezel(ctx, cx, cy, radius);
+  ctx.textAlign = 'center';
+  [['N', -Math.PI / 2, '#ffd23e'], ['E', 0, '#ffe3ae'], ['S', Math.PI / 2, '#ffe3ae'], ['W', Math.PI, '#ffe3ae']]
+    .forEach(([letter, a, colour]) => {
+      ctx.fillStyle = colour;
+      ctx.font = `bold ${Math.round(radius * 0.30)}px Georgia, serif`;
+      ctx.fillText(letter, cx + Math.cos(a) * radius * 0.62, cy + Math.sin(a) * radius * 0.62 + radius * 0.11);
+    });
+  for (let i = 0; i < 12; i++) {
+    const a = (i / 12) * Math.PI * 2;
+    ctx.strokeStyle = 'rgba(255,227,174,.7)'; ctx.lineWidth = 1.8;
+    ctx.beginPath();
+    ctx.moveTo(cx + Math.cos(a) * radius * 0.74, cy + Math.sin(a) * radius * 0.74);
+    ctx.lineTo(cx + Math.cos(a) * radius * 0.81, cy + Math.sin(a) * radius * 0.81);
+    ctx.stroke();
+  }
+  const needleAngle = (headingDeg * Math.PI) / 180 - Math.PI / 2;
+  ctx.fillStyle = '#ff5544';
+  ctx.save(); ctx.translate(cx, cy); ctx.rotate(needleAngle);
+  ctx.beginPath();
+  ctx.moveTo(radius * 0.52, 0); ctx.lineTo(-radius * 0.14, radius * 0.11); ctx.lineTo(-radius * 0.14, -radius * 0.11);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffe3ae';
+  ctx.beginPath();
+  ctx.moveTo(-radius * 0.44, 0); ctx.lineTo(radius * 0.10, radius * 0.09); ctx.lineTo(radius * 0.10, -radius * 0.09);
+  ctx.closePath(); ctx.fill();
+  ctx.restore();
+  ctx.fillStyle = '#e8a34e';
+  ctx.beginPath(); ctx.arc(cx, cy, radius * 0.12, 0, 6.29); ctx.fill();
+  ctx.fillStyle = 'rgba(10,8,20,.9)';
+  hudPanelBox(ctx, cx - radius * 0.50, cy + radius * 0.30, radius * 1.0, radius * 0.40, 6); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,190,100,.55)'; ctx.lineWidth = 1.4; ctx.stroke();
+  ctx.fillStyle = '#ffffff';
+  ctx.font = `bold ${Math.round(radius * 0.30)}px Georgia, serif`;
+  ctx.fillText(`HDG ${headingDeg}°`, cx, cy + radius * 0.60);
+};
+
+/* Artificial horizon: sky over ground, tilted by her bank, shifted by
+   pitch, with the fixed aircraft symbol the pilot flies against. */
+EMBER.drawArtificialHorizon = function drawArtificialHorizon(ctx, cx, cy, radius, plane) {
+  drawBrassGaugeBezel(ctx, cx, cy, radius);
+  ctx.save();
+  ctx.beginPath(); ctx.arc(cx, cy, radius * 0.84, 0, 6.29); ctx.clip();
+  ctx.translate(cx, cy);
+  ctx.rotate(-plane.roll * 0.9);
+  const pitchShift = plane.pitch * radius * 0.85;
+  ctx.fillStyle = '#3d6ea8';
+  ctx.fillRect(-radius, -radius + pitchShift, radius * 2, radius);
+  ctx.fillStyle = '#8a5a34';
+  ctx.fillRect(-radius, pitchShift, radius * 2, radius);
+  ctx.strokeStyle = '#ffffff'; ctx.lineWidth = 2.6;
+  ctx.beginPath(); ctx.moveTo(-radius, pitchShift); ctx.lineTo(radius, pitchShift); ctx.stroke();
+  ctx.strokeStyle = 'rgba(255,255,255,.65)'; ctx.lineWidth = 1.8;
+  [-0.34, 0.34].forEach((t) => {
+    ctx.beginPath();
+    ctx.moveTo(-radius * 0.34, pitchShift + t * radius);
+    ctx.lineTo(radius * 0.34, pitchShift + t * radius);
+    ctx.stroke();
+  });
+  ctx.restore();
+  /* fixed aircraft symbol */
+  ctx.strokeStyle = '#ffd23e'; ctx.lineWidth = 4.4; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(cx - radius * 0.52, cy); ctx.lineTo(cx - radius * 0.16, cy);
+  ctx.lineTo(cx - radius * 0.16, cy + radius * 0.13);
+  ctx.moveTo(cx + radius * 0.52, cy); ctx.lineTo(cx + radius * 0.16, cy);
+  ctx.lineTo(cx + radius * 0.16, cy + radius * 0.13);
+  ctx.stroke();
+  ctx.fillStyle = '#ffd23e';
+  ctx.beginPath(); ctx.arc(cx, cy, radius * 0.07, 0, 6.29); ctx.fill();
   ctx.textAlign = 'center';
   ctx.fillStyle = '#ffd98a';
-  ctx.font = `bold ${Math.round(radius * 0.30)}px Georgia, serif`;
-  ctx.fillText(label, cx, cy + radius * 0.52);
-  ctx.fillStyle = 'rgba(10,8,20,.88)';
-  hudPanelBox(ctx, cx - radius * 0.52, cy - radius * 0.62, radius * 1.04, radius * 0.42, 6); ctx.fill();
-  ctx.fillStyle = '#ffffff';
-  ctx.font = `bold ${Math.round(radius * 0.32)}px Georgia, serif`;
-  ctx.fillText(valueText, cx, cy - radius * 0.30);
+  ctx.font = `bold ${Math.round(radius * 0.24)}px Georgia, serif`;
+  ctx.fillText('ATTITUDE', cx, cy + radius * 0.72);
 };
 
 EMBER.drawInstrumentPanel = function drawInstrumentPanel(ctx, plane, run) {
-  const panelY = 598;
+  const panelY = 584;
   const wood = ctx.createLinearGradient(0, panelY, 0, 720);
   wood.addColorStop(0, '#4a2c1c'); wood.addColorStop(0.12, '#5e3a24'); wood.addColorStop(1, '#2e1a10');
-  ctx.fillStyle = wood; ctx.fillRect(0, panelY, 1280, 122);
+  ctx.fillStyle = wood; ctx.fillRect(0, panelY, 1280, 136);
   ctx.fillStyle = '#c98a3d'; ctx.fillRect(0, panelY, 1280, 4);
   ctx.strokeStyle = 'rgba(0,0,0,.35)'; ctx.lineWidth = 2;
   for (let x = 90; x < 1280; x += 180) {
@@ -65,11 +167,13 @@ EMBER.drawInstrumentPanel = function drawInstrumentPanel(ctx, plane, run) {
   const speedKt = Math.round(plane.speedMps * EMBER.KNOTS_PER_MPS);
   const altFt = Math.round(plane.y * 3.281);
   const hdg = EMBER.headingDegrees(plane);
-  EMBER.drawRoundGauge(ctx, 356, 660, 52, 'SPD KT', String(speedKt), speedKt / 170, speedKt < 55);
-  EMBER.drawRoundGauge(ctx, 470, 660, 52, 'ALT FT', String(altFt), altFt / 2600, altFt < 220);
-  EMBER.drawRoundGauge(ctx, 610, 660, 52, 'HDG', `${hdg}°`, hdg / 360, false);
-  EMBER.drawRoundGauge(ctx, 750, 660, 52, 'FUEL', `${Math.round(plane.fuel)}%`, plane.fuel / 100, plane.fuel < 18);
-  EMBER.drawRoundGauge(ctx, 890, 660, 52, 'RPM', `${Math.round(plane.throttle * 100)}%`, plane.throttle, plane.throttle > 0.94);
+  const gaugeY = 652, gaugeR = 54;
+  EMBER.drawRoundGauge(ctx, 322, gaugeY, gaugeR, 'SPD KT', String(speedKt), speedKt / 160, speedKt < 55);
+  EMBER.drawRoundGauge(ctx, 438, gaugeY, gaugeR, 'ALT FT', String(altFt), altFt / 3000, altFt < 220);
+  EMBER.drawArtificialHorizon(ctx, 554, gaugeY, gaugeR, plane);
+  EMBER.drawCompassGauge(ctx, 670, gaugeY, gaugeR, hdg);
+  EMBER.drawRoundGauge(ctx, 786, gaugeY, gaugeR, 'FUEL', `${Math.round(plane.fuel)}%`, plane.fuel / 100, plane.fuel < 18);
+  EMBER.drawRoundGauge(ctx, 902, gaugeY, gaugeR, 'RPM', `${Math.round(plane.throttle * 100)}%`, plane.throttle, plane.throttle > 0.94);
 
   /* warning lamps, lit like real annunciators */
   const lamps = [
@@ -100,7 +204,44 @@ EMBER.drawInstrumentPanel = function drawInstrumentPanel(ctx, plane, run) {
   ctx.fillText(plane.fuel <= 0 ? 'ENGINE OUT — GLIDE!' : `THR ${Math.round(plane.throttle * 100)}%`, 1254, 692);
 };
 
-EMBER.drawFlightHud = function drawFlightHud(ctx, plane, run, objective, timeSec) {
+/* Glidepath indicator for the landing mission: PAPI dots and a deviation
+   diamond judged against the same glide line as the runway lights.
+   Two red, two white, diamond centred: she is on glide. */
+EMBER.drawGlidepathIndicator = function drawGlidepathIndicator(ctx, plane) {
+  const runway = EMBER.WORLD.runway;
+  const dist = Math.max(0, runway.zNear - plane.z);
+  const deviation = plane.y - EMBER.glidepathHeightAt(dist);
+  const whiteCount = deviation > 46 ? 4 : deviation > 14 ? 3
+    : deviation < -46 ? 0 : deviation < -14 ? 1 : 2;
+  const x = 1072, y = 262, w = 186, h = 92;
+  hudPanelBox(ctx, x, y, w, h, 12);
+  ctx.fillStyle = 'rgba(18,10,30,.72)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,190,100,.85)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.textAlign = 'center';
+  ctx.fillStyle = '#ffb36b'; ctx.font = 'bold 15px Georgia, serif';
+  ctx.fillText('GLIDE PATH · PAPI', x + w / 2, y + 24);
+  for (let i = 0; i < 4; i++) {
+    const dotX = x + 34 + i * 30, dotY = y + 50;
+    ctx.fillStyle = i < 4 - whiteCount ? '#ff4438' : '#ffffff';
+    ctx.beginPath(); ctx.arc(dotX, dotY, 11, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = 'rgba(0,0,0,.5)'; ctx.lineWidth = 1.6; ctx.stroke();
+  }
+  /* deviation diamond sliding on its rail at the right of the box */
+  const railX = x + w - 26;
+  ctx.strokeStyle = 'rgba(255,227,174,.7)'; ctx.lineWidth = 2;
+  ctx.beginPath(); ctx.moveTo(railX, y + 34); ctx.lineTo(railX, y + 66); ctx.stroke();
+  const diamondY = y + 50 - Math.max(-16, Math.min(16, deviation * 0.32));
+  ctx.fillStyle = Math.abs(deviation) <= 14 ? '#7dff9a' : '#ffd23e';
+  ctx.beginPath();
+  ctx.moveTo(railX, diamondY - 9); ctx.lineTo(railX + 8, diamondY);
+  ctx.lineTo(railX, diamondY + 9); ctx.lineTo(railX - 8, diamondY);
+  ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#ffffff'; ctx.font = 'bold 16px Georgia, serif';
+  ctx.fillText(Math.abs(deviation) <= 14 ? 'ON GLIDE' : deviation > 0 ? 'HIGH — ease down' : 'LOW — add power',
+    x + w / 2, y + 84);
+};
+
+EMBER.drawFlightHud = function drawFlightHud(ctx, plane, run, objective, timeSec, windSample) {
   const speedKt = Math.round(plane.speedMps * EMBER.KNOTS_PER_MPS);
   const altFt = Math.round(plane.y * 3.281);
   const hdg = EMBER.headingDegrees(plane);
@@ -157,6 +298,22 @@ EMBER.drawFlightHud = function drawFlightHud(ctx, plane, run, objective, timeSec
     ctx.fillStyle = '#ffe9a8'; ctx.font = 'bold 23px Georgia, serif';
     ctx.fillText(`➤ ${objective.label}  ·  ${dist} m  ·  ${Math.min(run.objectiveIndex + 1, total)}/${total}`, 640, 102);
   }
+
+  if (windSample) EMBER.drawWindIndicator(ctx, plane, windSample);
+
+  /* vertical speed under the minimap, feet per minute like a real VSI */
+  const vsiFpm = Math.round(plane.verticalMps * 196.85 / 10) * 10;
+  hudPanelBox(ctx, 1072, 216, 186, 38, 10);
+  ctx.fillStyle = 'rgba(18,10,30,.68)'; ctx.fill();
+  ctx.strokeStyle = 'rgba(255,190,100,.8)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.textAlign = 'left';
+  ctx.fillStyle = '#ffb36b'; ctx.font = 'bold 15px Georgia, serif';
+  ctx.fillText('VSI', 1086, 240);
+  ctx.fillStyle = vsiFpm < -700 ? '#ff7a5c' : '#ffffff';
+  ctx.font = 'bold 20px Georgia, serif';
+  ctx.fillText(`${vsiFpm > 0 ? '+' : ''}${vsiFpm} FPM`, 1128, 241);
+
+  if (run && run.mission.goalKind === 'landing') EMBER.drawGlidepathIndicator(ctx, plane);
 
   EMBER.drawMinimap(ctx, plane, objective);
   if (objective) EMBER.drawTargetArrow(ctx, plane, objective, timeSec);

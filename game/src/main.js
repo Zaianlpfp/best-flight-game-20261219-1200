@@ -1,8 +1,9 @@
 'use strict';
-/* main.js — EMBERWING: THE LONG DUSK (v1). Game state, mission flow, parcel
-   drops, storm rain, landing verdicts and the render loop that layers sky,
-   archipelago, rings, the biplane and her lit cockpit into one frame.
-   Six missions, free flight, graded landings, synthesized sound. */
+/* main.js — EMBERWING: THE LONG DUSK (v3). Game state, mission flow,
+   parcel drops drifting on the wind field, storm rain and lightning,
+   landing verdicts and the render loop that layers sky, archipelago,
+   rings, the biplane and her lit cockpit into one frame. Six missions,
+   free flight, crosswinds and gusts, graded landings, synthesized sound. */
 (function startEmberwing() {
   const canvas = document.getElementById('sky');
   const ctx = canvas.getContext('2d');
@@ -21,6 +22,9 @@
   let lastObjectiveSide = 0;
   let elapsedClock = 0;
   let toastTimer = 0;
+  let windField = EMBER.createWindField(null);
+  let currentWind = EMBER.sampleWindAt(windField, plane, 0);
+  let planeView = null;   /* screenshot poses offset her so the objective reads */
 
   function showToast(text) {
     if (shotNumber) return;
@@ -31,10 +35,12 @@
 
   function startMission(mission) {
     run = mission ? EMBER.createMissionRun(mission) : null;
+    windField = EMBER.createWindField(mission ? mission.weather : { gust: 0.25, crosswind: 1.2 });
     mood = mission ? mission.mood : 'dusk';
     plane = EMBER.createAircraftState(mission ? mission.spawn
       : { x: -300, y: 360, z: -2100, heading: 0.15, throttle: 0.64 });
     lastObjectiveSide = 0;
+    planeView = null;
     mode = 'flying';
     sound.unlock();
     showToast(mission ? `${mission.name} — ${mission.brief}` : 'FREE FLIGHT — the archipelago is yours');
@@ -73,7 +79,8 @@
     for (const parcel of run.parcelsDropped) {
       if (parcel.settled) continue;
       parcel.vy -= 9.81 * dt;
-      parcel.vx += (run.mission.weather.crosswind || 0) * dt * 0.6;
+      /* the same wind that pushes the plane drifts her parcels */
+      parcel.vx += currentWind.crosswindMps * dt * 0.6;
       parcel.x += parcel.vx * dt; parcel.y += parcel.vy * dt; parcel.z += parcel.vz * dt;
       parcel.spin += dt * 2.4;
       const groundY = Math.max(2, EMBER.groundHeightAt(parcel.x, parcel.z));
@@ -234,34 +241,93 @@
 
   function drawRescueRaft(cam, timeSec) {
     if (!run || run.mission.goalKind !== 'rescue') return;
-    const raft = EMBER.projectPoint(cam, 330, 8, -1180);
+    const bobY = 8 + Math.sin(timeSec * 1.9) * 3;
+    const raft = EMBER.projectPoint(cam, 330, bobY, -1180);
     if (!raft) return;
-    const s = Math.max(8, 42 * raft.scale);
+    const s = Math.max(10, 58 * raft.scale);
+    /* white water breaking around the raft */
+    ctx.strokeStyle = 'rgba(235,248,255,.85)'; ctx.lineCap = 'round';
+    for (let i = 0; i < 4; i++) {
+      const ringR = s * (1.25 + i * 0.5) + Math.sin(timeSec * 2.4 + i * 1.4) * s * 0.08;
+      ctx.lineWidth = Math.max(2, s * 0.09);
+      ctx.beginPath();
+      ctx.ellipse(raft.x, raft.y + s * 0.16, ringR, ringR * 0.30, 0, Math.PI * 0.08, Math.PI * 0.92);
+      ctx.stroke();
+    }
+    /* orange inflatable raft with white canopy stripes */
     ctx.fillStyle = '#e8762c';
-    ctx.beginPath(); ctx.ellipse(raft.x, raft.y, s, s * 0.34, 0, 0, 6.29); ctx.fill();
-    ctx.fillStyle = '#fff3d6';
-    ctx.beginPath(); ctx.arc(raft.x, raft.y - s * 0.55, s * 0.30, 0, 6.29); ctx.fill();
-    ctx.strokeStyle = '#fff3d6'; ctx.lineWidth = Math.max(2, s * 0.14); ctx.lineCap = 'round';
-    const wave = Math.sin(timeSec * 6) * s * 0.3;
-    ctx.beginPath(); ctx.moveTo(raft.x, raft.y - s * 0.35);
-    ctx.lineTo(raft.x + s * 0.7, raft.y - s * 1.15 + wave); ctx.stroke();
-    const flare = ctx.createRadialGradient(raft.x, raft.y - s * 2.2, 0, raft.x, raft.y - s * 2.2, s * 2.4);
-    flare.addColorStop(0, 'rgba(255,90,60,.9)'); flare.addColorStop(1, 'rgba(255,90,60,0)');
+    ctx.beginPath(); ctx.ellipse(raft.x, raft.y, s, s * 0.36, 0, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = '#fff3d6'; ctx.lineWidth = Math.max(2, s * 0.10);
+    ctx.beginPath(); ctx.ellipse(raft.x, raft.y, s * 0.82, s * 0.27, 0, 0, 6.29); ctx.stroke();
+    ctx.fillStyle = '#c6531d';
+    ctx.beginPath(); ctx.ellipse(raft.x, raft.y - s * 0.10, s * 0.58, s * 0.20, 0, 0, 6.29); ctx.fill();
+    /* survivor sitting up in a yellow jacket, waving both arms */
+    ctx.fillStyle = '#ffd23e';
+    ctx.beginPath(); ctx.ellipse(raft.x, raft.y - s * 0.30, s * 0.19, s * 0.24, 0, 0, 6.29); ctx.fill();
+    ctx.fillStyle = '#e8b48c';
+    ctx.beginPath(); ctx.arc(raft.x, raft.y - s * 0.62, s * 0.145, 0, 6.29); ctx.fill();
+    ctx.fillStyle = '#d94f3d';
+    ctx.beginPath(); ctx.arc(raft.x, raft.y - s * 0.68, s * 0.145, Math.PI, 0); ctx.fill();
+    ctx.strokeStyle = '#ffd23e'; ctx.lineWidth = Math.max(3, s * 0.10); ctx.lineCap = 'round';
+    const wave = Math.sin(timeSec * 7) * s * 0.13;
+    ctx.beginPath();
+    ctx.moveTo(raft.x - s * 0.12, raft.y - s * 0.40);
+    ctx.lineTo(raft.x - s * 0.48, raft.y - s * 0.86 + wave);
+    ctx.moveTo(raft.x + s * 0.12, raft.y - s * 0.40);
+    ctx.lineTo(raft.x + s * 0.48, raft.y - s * 0.86 - wave);
+    ctx.stroke();
+    /* distress flare in her raised hand: bright core, contained glow,
+       smoke trail bending downwind */
+    const flareX = raft.x + s * 0.50, flareY = raft.y - s * 1.55;
+    ctx.strokeStyle = 'rgba(240,230,230,.5)'; ctx.lineWidth = Math.max(2, s * 0.07);
+    ctx.beginPath(); ctx.moveTo(flareX, flareY);
+    ctx.quadraticCurveTo(flareX + s * 0.8, flareY - s * 0.55, flareX + s * 1.9, flareY - s * 0.42);
+    ctx.stroke();
+    const flare = ctx.createRadialGradient(flareX, flareY, 0, flareX, flareY, s * 1.65);
+    flare.addColorStop(0, 'rgba(255,130,70,.9)');
+    flare.addColorStop(0.35, 'rgba(255,85,50,.42)');
+    flare.addColorStop(1, 'rgba(255,85,50,0)');
     ctx.fillStyle = flare;
-    ctx.beginPath(); ctx.arc(raft.x, raft.y - s * 2.2, s * 2.4, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.arc(flareX, flareY, s * 1.65, 0, 6.29); ctx.fill();
+    ctx.fillStyle = '#fff3d6';
+    ctx.beginPath(); ctx.arc(flareX, flareY, Math.max(3, s * 0.11), 0, 6.29); ctx.fill();
   }
 
   function drawStormRain(timeSec) {
     if (mood !== 'storm') return;
-    ctx.strokeStyle = 'rgba(200,220,255,.45)'; ctx.lineWidth = 2;
-    const rand = EMBER.makeSeededRandom(Math.floor(timeSec * 14));
-    ctx.beginPath();
-    for (let i = 0; i < 130; i++) {
-      const x = rand() * 1340 - 30, y = rand() * 720;
-      ctx.moveTo(x, y); ctx.lineTo(x - 13, y + 34);
+    /* slanting rain, two depths so the squall has volume */
+    [[150, 'rgba(200,220,255,.34)', 2, 30], [90, 'rgba(225,238,255,.6)', 2.8, 46]].forEach(([count, colour, width, len]) => {
+      ctx.strokeStyle = colour; ctx.lineWidth = width; ctx.lineCap = 'round';
+      const rand = EMBER.makeSeededRandom(Math.floor(timeSec * 14) + count);
+      ctx.beginPath();
+      for (let i = 0; i < count; i++) {
+        const x = rand() * 1380 - 50, y = rand() * 720;
+        ctx.moveTo(x, y); ctx.lineTo(x - len * 0.38, y + len);
+      }
+      ctx.stroke();
+    });
+    /* lightning: a branched bolt and a brief sky flash, twice a cycle */
+    const cycle = (timeSec * 0.8) % 1;
+    const flashing = cycle < 0.055 || (cycle > 0.11 && cycle < 0.15);
+    if (flashing) {
+      ctx.fillStyle = 'rgba(230,240,255,.20)'; ctx.fillRect(0, 0, 1280, 720);
+      const boltRand = EMBER.makeSeededRandom(Math.floor(timeSec * 0.8) * 31 + 7);
+      let boltX = 860 + boltRand() * 320, boltY = 30;
+      ctx.strokeStyle = 'rgba(255,252,220,.95)'; ctx.lineWidth = 4; ctx.lineJoin = 'round';
+      ctx.shadowColor = 'rgba(190,210,255,.9)'; ctx.shadowBlur = 18;
+      ctx.beginPath(); ctx.moveTo(boltX, boltY);
+      while (boltY < 330) {
+        boltY += 42 + boltRand() * 40;
+        boltX += (boltRand() - 0.62) * 64;
+        ctx.lineTo(boltX, boltY);
+      }
+      ctx.stroke();
+      ctx.lineWidth = 2.2;
+      ctx.beginPath();
+      ctx.moveTo(boltX + 30, 170); ctx.lineTo(boltX + 96, 240); ctx.lineTo(boltX + 82, 306);
+      ctx.stroke();
+      ctx.shadowBlur = 0;
     }
-    ctx.stroke();
-    if (Math.sin(timeSec * 0.9) > 0.985) { ctx.fillStyle = 'rgba(230,240,255,.35)'; ctx.fillRect(0, 0, 1280, 720); }
   }
 
   function renderFrame(timeSec) {
@@ -273,16 +339,19 @@
     drawRescueRaft(cam, timeSec);
     const objective = run ? EMBER.currentObjective(run) : null;
     if (run && run.mission.rings) {
+      /* the next ring plus the three beyond it, so a course reads as a
+         course — canyon gates especially must queue up in the distance */
+      const lookAhead = run.mission.id === 'canyon-thread' ? 3 : 1;
       run.mission.rings.forEach((ring, i) => {
-        if (i < run.objectiveIndex || i > run.objectiveIndex + 1) return;
+        if (i < run.objectiveIndex || i > run.objectiveIndex + lookAhead) return;
         EMBER.drawTargetRing(ctx, cam, { ...ring, label: ring.label || (i + 1) }, i === run.objectiveIndex, timeSec);
       });
     }
     if (run) run.parcelsDropped.forEach((parcel) => EMBER.drawFallingParcel(ctx, cam, parcel));
     drawStormRain(timeSec);
-    if (mode !== 'menu') EMBER.drawEmberwingBiplane(ctx, plane, timeSec);
+    if (mode !== 'menu') EMBER.drawEmberwingBiplane(ctx, plane, timeSec, planeView);
     if (mode === 'flying' || mode === 'paused' || mode === 'ended') {
-      EMBER.drawFlightHud(ctx, plane, run, objective, timeSec);
+      EMBER.drawFlightHud(ctx, plane, run, objective, timeSec, currentWind);
       EMBER.drawInstrumentPanel(ctx, plane, run);
     }
     if (mode === 'paused') EMBER.drawEndScreen(ctx, 'PAUSED', ['The dusk waits for no one — except now.'], '#ffd98a');
@@ -291,30 +360,48 @@
   }
 
   /* deterministic demo states for the four hand-in screenshots (?shot=1..4):
-     the real game, posed mid-flight — never a composited image. */
+     the real game, posed mid-flight — never a composited image. She sits
+     low and to one side in each frame so the ring, runway, raft or canyon
+     gate ahead of her reads whole, even shrunk to a contact sheet. */
   function poseScreenshotState(number) {
     if (number === '1') {
+      /* cover: banked toward a big golden ring, volcano left, lit town
+         and sun path right, farm-patch islands below */
       startMission(EMBER.MISSIONS[0]);
-      plane = EMBER.createAircraftState({ x: -150, y: 272, z: -1850, heading: 0.06, throttle: 0.72 });
-      plane.pitch = 0.08; plane.roll = -0.16; plane.speedMps = 52; plane.fuel = 86;
+      plane = EMBER.createAircraftState({ x: -260, y: 295, z: -1700, heading: 0.42, throttle: 0.72 });
+      plane.pitch = 0.05; plane.roll = -0.20; plane.speedMps = 52; plane.fuel = 86;
+      plane.verticalMps = 2.4; plane.propAngle = 0.7;
+      planeView = { x: 430, y: 486, scale: 0.6 };
       run.score = 750; run.elapsed = 38;
     } else if (number === '2') {
+      /* short final: runway big in perspective, PAPI two-and-two, on glide */
       startMission(EMBER.MISSIONS[5]);
       mood = 'dusk';
       run.objectiveIndex = 1; run.score = 400; run.elapsed = 72;
-      plane = EMBER.createAircraftState({ x: -845, y: 215, z: -2320, heading: 0.16, throttle: 0.46 });
-      plane.pitch = -0.04; plane.roll = 0.05; plane.speedMps = 38; plane.fuel = 64;
+      plane = EMBER.createAircraftState({ x: -650, y: 162, z: -2280, heading: 0.02, throttle: 0.46 });
+      plane.pitch = -0.05; plane.roll = 0.06; plane.speedMps = 38; plane.fuel = 64;
+      plane.verticalMps = -3.2; plane.propAngle = 2.1;
+      planeView = { x: 415, y: 486, scale: 0.6 };
     } else if (number === '3') {
+      /* storm rescue: raft, survivor and flare big under the lighthouse,
+         rain slanting, lightning over the squall */
       startMission(EMBER.MISSIONS[3]);
-      plane = EMBER.createAircraftState({ x: -60, y: 215, z: -1500, heading: 0.62, throttle: 0.78 });
-      plane.pitch = 0.02; plane.roll = 0.24; plane.speedMps = 49; plane.fuel = 71;
+      plane = EMBER.createAircraftState({ x: 60, y: 95, z: -1520, heading: 0.67, throttle: 0.78 });
+      plane.pitch = 0.14; plane.roll = 0.26; plane.speedMps = 49; plane.fuel = 71;
+      plane.verticalMps = 1.8; plane.propAngle = 4.0;
+      planeView = { x: 440, y: 480, scale: 0.6 };
       run.score = 300; run.elapsed = 54;
     } else if (number === '4') {
-      mode = 'menu'; run = null; mood = 'dusk'; selectedCard = 0;
-      progress.unlocked = 6;
-      progress.stars = { 'ring-run': 3, 'mail-drop': 2, 'volcano-survey': 3, 'storm-rescue': 2 };
-      plane = EMBER.createAircraftState({ x: 0, y: 360, z: -1900, heading: 0.1, throttle: 0.66 });
+      /* canyon thread: strata walls both sides, gates queueing ahead,
+         river on the floor — a different mission, still gameplay */
+      startMission(EMBER.MISSIONS[4]);
+      plane = EMBER.createAircraftState({ x: 1150, y: 235, z: -60, heading: 0.04, throttle: 0.62 });
+      plane.pitch = 0.02; plane.roll = -0.14; plane.speedMps = 44; plane.fuel = 78;
+      plane.verticalMps = 0.6; plane.propAngle = 1.3;
+      planeView = { x: 430, y: 486, scale: 0.56 };
+      run.score = 500; run.elapsed = 46;
     }
+    currentWind = EMBER.sampleWindAt(windField, plane, 12.5);
   }
   if (shotNumber) poseScreenshotState(shotNumber);
 
@@ -336,8 +423,8 @@
     }
     if (!shotNumber && mode === 'flying') {
       const controls = input.readFlightControls();
-      const weather = run ? run.mission.weather : { gust: 0.22, crosswind: 0 };
-      EMBER.stepFlightPhysics(plane, controls, dt, weather);
+      currentWind = EMBER.sampleWindAt(windField, plane, elapsedClock);
+      EMBER.stepFlightPhysics(plane, controls, dt, currentWind);
       stepMission(dt);
       if (mode === 'flying') handleGroundContact(EMBER.checkGroundContact(plane));
       sound.updateEngine(plane.throttle, plane.speedMps, plane.stalled, dt);

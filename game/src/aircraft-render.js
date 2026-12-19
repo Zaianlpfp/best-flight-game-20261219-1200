@@ -43,11 +43,14 @@ function drawNavLamp(ctx, x, y, colour, timeSec, phase) {
   ctx.beginPath(); ctx.arc(x, y, 5.5, 0, 6.29); ctx.fill();
 }
 
+/* Chase framing: she sits low in the frame at three-fifths size, so the
+   ring, runway or raft ahead of her is never hidden behind her wings.
+   Screenshot poses may offset her to one side for the same reason. */
 EMBER.drawEmberwingBiplane = function drawEmberwingBiplane(ctx, plane, timeSec, view) {
   const cx = view && view.x != null ? view.x : 640;
-  const cy = (view && view.y != null ? view.y : 410) - plane.pitch * 64
+  const cy = (view && view.y != null ? view.y : 478) - plane.pitch * 64
     + Math.sin(timeSec * 2.1) * 3;
-  const s = view && view.scale ? view.scale : 1;
+  const s = view && view.scale ? view.scale : 0.6;
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(plane.roll * 0.78);
@@ -75,8 +78,12 @@ EMBER.drawEmberwingBiplane = function drawEmberwingBiplane(ctx, plane, timeSec, 
   ctx.beginPath(); ctx.ellipse(0, 0, 94, 25, -0.06, 0, 6.29); ctx.stroke();
   for (let i = 0; i < 2; i++) {
     const a = plane.propAngle + i * Math.PI;
-    ctx.strokeStyle = 'rgba(70,40,30,.75)'; ctx.lineWidth = 11; ctx.lineCap = 'round';
+    ctx.strokeStyle = 'rgba(70,40,30,.8)'; ctx.lineWidth = 12; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(0, 0);
+    ctx.lineTo(Math.cos(a) * 88, Math.sin(a) * 23); ctx.stroke();
+    ctx.strokeStyle = 'rgba(255,243,214,.9)'; ctx.lineWidth = 12;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(a) * 74, Math.sin(a) * 19.5);
     ctx.lineTo(Math.cos(a) * 88, Math.sin(a) * 23); ctx.stroke();
   }
   ctx.fillStyle = '#8a4a26';
@@ -85,13 +92,26 @@ EMBER.drawEmberwingBiplane = function drawEmberwingBiplane(ctx, plane, timeSec, 
   ctx.beginPath(); ctx.arc(0, -2, 6, 0, 6.29); ctx.fill();
   ctx.restore();
 
-  /* upper wing, copper with cream ribs */
+  /* upper wing, copper with cream ribs, aileron hinge lines and roundels */
   ctx.save(); ctx.translate(0, -64);
   paintWingWithRibs(ctx, 292, 62, 10, '#b45a2e', 'rgba(255,222,170,.5)');
-  ctx.fillStyle = 'rgba(255,243,214,.92)';
+  ctx.strokeStyle = 'rgba(62,30,34,.75)'; ctx.lineWidth = 3;
+  [[-272, -150], [150, 272]].forEach(([x1, x2]) => {
+    ctx.beginPath(); ctx.moveTo(x1, 16); ctx.lineTo(x2, 16 + (x1 < 0 ? 4 : -4)); ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x1 + (x1 < 0 ? 0 : 122), -24); ctx.lineTo(x1 + (x1 < 0 ? 0 : 122), 18); ctx.stroke();
+  });
+  [-250, 250].forEach((x) => {
+    ctx.fillStyle = '#f6e3bc';
+    ctx.beginPath(); ctx.arc(x, -2, 19, 0, 6.29); ctx.fill();
+    ctx.fillStyle = '#b45a2e';
+    ctx.beginPath(); ctx.arc(x, -2, 12.5, 0, 6.29); ctx.fill();
+    ctx.fillStyle = '#ffd23e';
+    ctx.beginPath(); ctx.arc(x, -2, 6, 0, 6.29); ctx.fill();
+  });
+  ctx.fillStyle = 'rgba(255,243,214,.95)';
   ctx.font = 'bold 25px Georgia, serif'; ctx.textAlign = 'center';
-  ctx.fillText('E M B E R - 1', -150, 9);
-  ctx.fillText('✉ MAIL', 158, 9);
+  ctx.fillText('E M B E R - 1', -134, 10);
+  ctx.fillText('✉ MAIL', 126, 10);
   ctx.restore();
 
   /* fuselage: riveted copper spine tapering to the tail */
@@ -116,8 +136,24 @@ EMBER.drawEmberwingBiplane = function drawEmberwingBiplane(ctx, plane, timeSec, 
     ctx.beginPath(); ctx.arc(-24 + Math.sin(y * 0.05) * 3, y, 2.4, 0, 6.29); ctx.fill();
     ctx.beginPath(); ctx.arc(28 - Math.sin(y * 0.05) * 3, y + 8, 2.4, 0, 6.29); ctx.fill();
   }
+  /* panel seams across the spine, so she reads as built, not blobbed */
+  ctx.strokeStyle = 'rgba(80,38,24,.65)'; ctx.lineWidth = 2.4;
+  [-96, -58, 52, 92, 128].forEach((y) => {
+    ctx.beginPath();
+    ctx.moveTo(-34 + Math.abs(y) * 0.05, y);
+    ctx.quadraticCurveTo(2, y + 9, 38 - Math.abs(y) * 0.05, y);
+    ctx.stroke();
+  });
+  /* exhaust stacks either side of the cowling */
+  ctx.strokeStyle = '#4a2c1e'; ctx.lineWidth = 8; ctx.lineCap = 'round';
+  [[-40, -104, -56, -78], [44, -104, 60, -78]].forEach(([x1, y1, x2, y2]) => {
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+  });
+  /* mail hatch with its envelope mark */
   ctx.fillStyle = '#f6e3bc';
   ctx.beginPath(); ctx.ellipse(2, 96, 30, 17, 0, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = '#8a4a26'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.ellipse(2, 96, 30, 17, 0, 0, 6.29); ctx.stroke();
   ctx.fillStyle = '#8a4a26'; ctx.font = 'bold 17px Georgia, serif'; ctx.textAlign = 'center';
   ctx.fillText('✉', 2, 103);
 
@@ -148,29 +184,54 @@ EMBER.drawEmberwingBiplane = function drawEmberwingBiplane(ctx, plane, timeSec, 
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   });
 
-  /* open cockpit: leather rim, pilot, goggles, fluttering scarf */
+  /* scarf first, so it streams behind the pilot: a tapered ribbon
+     rippling in the slipstream, cream-tipped, never a straight line */
+  const flutter = Math.sin(timeSec * 9) * 7;
+  const scarfWave = (t) => Math.sin(timeSec * 11 - t * 5.2) * 10 * t;
+  ctx.fillStyle = '#d94f3d';
+  ctx.beginPath();
+  ctx.moveTo(12, -30);
+  ctx.quadraticCurveTo(48, -26 + flutter * 0.4 + scarfWave(0.35), 84, -10 + scarfWave(0.7));
+  ctx.quadraticCurveTo(112, 2 + scarfWave(1), 138, 10 + scarfWave(1.15));
+  ctx.lineTo(132, 24 + scarfWave(1.15));
+  ctx.quadraticCurveTo(104, 16 + scarfWave(0.95), 78, 4 + scarfWave(0.65));
+  ctx.quadraticCurveTo(44, -12 + flutter * 0.3, 10, -16);
+  ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(120,30,22,.8)'; ctx.lineWidth = 2; ctx.stroke();
+  ctx.strokeStyle = '#f6e3bc'; ctx.lineWidth = 4; ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.moveTo(128, 12 + scarfWave(1.1)); ctx.lineTo(140, 20 + scarfWave(1.2));
+  ctx.moveTo(124, 18 + scarfWave(1.05)); ctx.lineTo(134, 28 + scarfWave(1.15));
+  ctx.stroke();
+
+  /* open cockpit: leather rim, headrest, pilot in a flying jacket */
   ctx.fillStyle = '#3a2118';
   ctx.beginPath(); ctx.ellipse(2, -22, 34, 30, 0, 0, 6.29); ctx.fill();
   ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 7;
   ctx.beginPath(); ctx.ellipse(2, -22, 34, 30, 0, 0, 6.29); ctx.stroke();
-  ctx.fillStyle = '#6d4a2f';
-  ctx.beginPath(); ctx.ellipse(2, -8, 24, 19, 0, 0, 6.29); ctx.fill();
+  ctx.fillStyle = '#7c4a2a';
+  ctx.beginPath(); ctx.ellipse(2, 2, 15, 11, 0, 0, 6.29); ctx.fill();
+  /* shoulders and jacket collar */
+  ctx.fillStyle = '#5e4030';
+  ctx.beginPath(); ctx.ellipse(2, -12, 25, 18, 0, 0, 6.29); ctx.fill();
+  ctx.fillStyle = '#8a6a44';
+  ctx.beginPath(); ctx.ellipse(2, -20, 17, 9, 0, 0, 6.29); ctx.fill();
+  /* head with leather helmet, ear flaps and goggles pushed up */
   ctx.fillStyle = '#e8b48c';
-  ctx.beginPath(); ctx.arc(2, -34, 16, 0, 6.29); ctx.fill();
+  ctx.beginPath(); ctx.arc(2, -36, 16, 0, 6.29); ctx.fill();
   ctx.fillStyle = '#5e3423';
-  ctx.beginPath(); ctx.arc(2, -40, 16.5, Math.PI * 0.95, Math.PI * 2.05); ctx.fill();
-  ctx.fillRect(-14, -44, 32, 8);
+  ctx.beginPath(); ctx.arc(2, -40, 16.5, Math.PI * 0.92, Math.PI * 2.08); ctx.fill();
+  ctx.fillRect(-15, -46, 34, 9);
+  ctx.beginPath(); ctx.ellipse(-14, -32, 5, 9, 0.2, 0, 6.29); ctx.fill();
+  ctx.beginPath(); ctx.ellipse(18, -32, 5, 9, -0.2, 0, 6.29); ctx.fill();
   ctx.strokeStyle = '#2c1c14'; ctx.lineWidth = 4;
-  ctx.beginPath(); ctx.moveTo(-13, -36); ctx.lineTo(17, -36); ctx.stroke();
-  ctx.fillStyle = 'rgba(190,230,255,.9)';
-  ctx.beginPath(); ctx.arc(-7, -35, 6, 0, 6.29); ctx.fill();
-  ctx.beginPath(); ctx.arc(11, -35, 6, 0, 6.29); ctx.fill();
-  ctx.strokeStyle = '#d94f3d'; ctx.lineWidth = 9; ctx.lineCap = 'round';
-  ctx.beginPath(); ctx.moveTo(14, -26);
-  const flutter = Math.sin(timeSec * 9) * 9;
-  ctx.quadraticCurveTo(52, -18 + flutter, 86, -2 + flutter * 1.6);
-  ctx.quadraticCurveTo(108, 8 + flutter, 128, 0 - flutter);
-  ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(-13, -44); ctx.lineTo(17, -44); ctx.stroke();
+  ctx.fillStyle = 'rgba(190,230,255,.95)';
+  ctx.beginPath(); ctx.arc(-7, -43, 6.5, 0, 6.29); ctx.fill();
+  ctx.beginPath(); ctx.arc(11, -43, 6.5, 0, 6.29); ctx.fill();
+  ctx.strokeStyle = '#8a5a33'; ctx.lineWidth = 2.4;
+  ctx.beginPath(); ctx.arc(-7, -43, 6.5, 0, 6.29); ctx.stroke();
+  ctx.beginPath(); ctx.arc(11, -43, 6.5, 0, 6.29); ctx.stroke();
 
   /* tailplane + fin, closest to the chase camera */
   ctx.save(); ctx.translate(0, 146);
@@ -181,9 +242,21 @@ EMBER.drawEmberwingBiplane = function drawEmberwingBiplane(ctx, plane, timeSec, 
   ctx.moveTo(-4, 104); ctx.quadraticCurveTo(6, 66, 26, 58);
   ctx.quadraticCurveTo(34, 104, 24, 150); ctx.lineTo(-8, 152);
   ctx.quadraticCurveTo(-12, 126, -4, 104); ctx.closePath(); ctx.fill();
-  ctx.strokeStyle = 'rgba(60,28,26,.8)'; ctx.lineWidth = 3; ctx.stroke();
+  ctx.save();
+  ctx.beginPath();
+  ctx.moveTo(-4, 104); ctx.quadraticCurveTo(6, 66, 26, 58);
+  ctx.quadraticCurveTo(34, 104, 24, 150); ctx.lineTo(-8, 152);
+  ctx.quadraticCurveTo(-12, 126, -4, 104); ctx.closePath(); ctx.clip();
+  ctx.fillStyle = '#f6e3bc'; ctx.fillRect(-14, 126, 52, 11);
+  ctx.fillStyle = '#d94f3d'; ctx.fillRect(-14, 140, 52, 11);
+  ctx.restore();
+  ctx.strokeStyle = 'rgba(60,28,26,.8)'; ctx.lineWidth = 3;
+  ctx.beginPath();
+  ctx.moveTo(-4, 104); ctx.quadraticCurveTo(6, 66, 26, 58);
+  ctx.quadraticCurveTo(34, 104, 24, 150); ctx.lineTo(-8, 152);
+  ctx.quadraticCurveTo(-12, 126, -4, 104); ctx.closePath(); ctx.stroke();
   ctx.fillStyle = '#f6e3bc'; ctx.font = 'bold 26px Georgia, serif'; ctx.textAlign = 'center';
-  ctx.fillText('✦', 8, 118);
+  ctx.fillText('✦', 8, 112);
 
   /* landing gear hint + nav lamps */
   ctx.strokeStyle = '#4a2c1e'; ctx.lineWidth = 7;
@@ -202,12 +275,22 @@ EMBER.drawEmberwingBiplane = function drawEmberwingBiplane(ctx, plane, timeSec, 
 EMBER.drawFallingParcel = function drawFallingParcel(ctx, cam, parcel) {
   const q = EMBER.projectPoint(cam, parcel.x, parcel.y, parcel.z);
   if (!q) return;
-  const s = Math.max(4, 16 * q.scale);
-  ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(parcel.spin);
+  const s = Math.max(6, 22 * q.scale);
+  /* little parachute canopy so the drop reads from far away */
+  ctx.fillStyle = '#d94f3d';
+  ctx.beginPath(); ctx.arc(q.x, q.y - s * 1.25, s * 0.95, Math.PI, 0); ctx.closePath(); ctx.fill();
+  ctx.fillStyle = '#f6e3bc';
+  ctx.beginPath(); ctx.arc(q.x, q.y - s * 1.25, s * 0.5, Math.PI, 0); ctx.closePath(); ctx.fill();
+  ctx.strokeStyle = 'rgba(255,240,200,.9)'; ctx.lineWidth = 2;
+  ctx.beginPath();
+  ctx.moveTo(q.x - s * 0.95, q.y - s * 1.25); ctx.lineTo(q.x - s * 0.3, q.y - s * 0.4);
+  ctx.moveTo(q.x + s * 0.95, q.y - s * 1.25); ctx.lineTo(q.x + s * 0.3, q.y - s * 0.4);
+  ctx.stroke();
+  ctx.save(); ctx.translate(q.x, q.y); ctx.rotate(Math.sin(parcel.spin) * 0.35);
   ctx.fillStyle = '#c98d4e'; ctx.fillRect(-s / 2, -s / 2, s, s * 0.78);
   ctx.strokeStyle = '#7c4a22'; ctx.lineWidth = 2; ctx.strokeRect(-s / 2, -s / 2, s, s * 0.78);
   ctx.beginPath(); ctx.moveTo(-s / 2, 0); ctx.lineTo(s / 2, 0); ctx.stroke();
+  ctx.fillStyle = '#fff3d6'; ctx.font = `bold ${Math.max(9, s * 0.42)}px Georgia, serif`;
+  ctx.textAlign = 'center'; ctx.fillText('✉', 0, s * 0.18);
   ctx.restore();
-  ctx.strokeStyle = 'rgba(255,240,200,.8)'; ctx.lineWidth = 2;
-  ctx.beginPath(); ctx.arc(q.x, q.y - s * 1.15, s * 0.85, Math.PI, 0); ctx.stroke();
 };

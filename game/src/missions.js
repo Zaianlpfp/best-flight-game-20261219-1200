@@ -7,8 +7,8 @@ window.EMBER = window.EMBER || {};
 EMBER.MISSIONS = [
   {
     id: 'ring-run', number: 1, name: 'RING RUN', mood: 'dusk',
-    brief: 'Thread 8 golden rings over Postmark Atoll before the light goes.',
-    goalKind: 'rings', weather: { gust: 0.22, crosswind: 0 },
+    brief: 'Thread 8 golden rings over Postmark Atoll before the light goes. Mind the crosswind.',
+    goalKind: 'rings', weather: { gust: 0.35, crosswind: 2.4 },
     spawn: { x: 0, y: 300, z: -1900, heading: 0, throttle: 0.66 },
     rings: [
       { x: 0, y: 320, z: -1250, r: 62 }, { x: 160, y: 360, z: -700, r: 58 },
@@ -52,20 +52,22 @@ EMBER.MISSIONS = [
   },
   {
     id: 'canyon-thread', number: 5, name: 'CANYON THREAD', mood: 'dawn',
-    brief: 'Five tight rings down Copper Canyon. Walls do not forgive wide turns.',
-    goalKind: 'rings', weather: { gust: 0.4, crosswind: 0 },
+    brief: 'Five tight rings down Copper Canyon. Walls and crosswind do not forgive wide turns.',
+    goalKind: 'rings', weather: { gust: 0.55, crosswind: 3.1 },
     spawn: { x: 1150, y: 260, z: -420, heading: 0, throttle: 0.6 },
     rings: [
-      { x: 1150, y: 230, z: 220, r: 44 }, { x: 1110, y: 205, z: 560, r: 42 },
-      { x: 1190, y: 235, z: 900, r: 40 }, { x: 1140, y: 210, z: 1220, r: 38 },
-      { x: 1150, y: 260, z: 1560, r: 44 },
+      { x: 1150, y: 230, z: 220, r: 44, label: 'CANYON 1' },
+      { x: 1110, y: 205, z: 560, r: 42, label: 'CANYON 2' },
+      { x: 1190, y: 235, z: 900, r: 40, label: 'CANYON 3' },
+      { x: 1140, y: 210, z: 1220, r: 38, label: 'CANYON 4' },
+      { x: 1150, y: 260, z: 1560, r: 44, label: 'CANYON 5' },
     ],
     parSeconds: 140,
   },
   {
     id: 'night-landing', number: 6, name: 'NIGHT LANDING', mood: 'night',
-    brief: 'One approach, runway lights only. Land on Ember Cay: BUTTER beats HARD.',
-    goalKind: 'landing', weather: { gust: 0.35, crosswind: -2.6 },
+    brief: 'One approach, runway lights only, crosswind pushing. Land on Ember Cay: BUTTER beats HARD.',
+    goalKind: 'landing', weather: { gust: 0.45, crosswind: -3.4 },
     spawn: { x: -650, y: 330, z: -3300, heading: 0, throttle: 0.5 },
     rings: [{ x: -650, y: 190, z: -2380, r: 70, label: 'FINAL' }],
     parSeconds: 160,

@@ -1,7 +1,9 @@
 'use strict';
-/* flight-physics.js — throttle discipline, lift, stall, wind gusts, fuel
-   burn and glide, terrain/water damage, and graded landings. Speeds are
-   knots on the HUD, metres in the world; the conversion lives here only. */
+/* flight-physics.js — throttle discipline, lift, stall, fuel burn and
+   glide, terrain/water damage, and graded landings. The wind itself
+   lives in wind-weather.js; each step samples that field and lets it
+   drift and shake the airframe. Speeds are knots on the HUD, metres in
+   the world; the conversion lives here only. */
 window.EMBER = window.EMBER || {};
 
 EMBER.KNOTS_PER_MPS = 1.944;
@@ -23,8 +25,9 @@ EMBER.createAircraftState = function createAircraftState(spawn) {
   };
 };
 
-EMBER.stepFlightPhysics = function stepFlightPhysics(plane, controls, dt, weather) {
-  const wind = weather || { gust: 0.25, crosswind: 0 };
+EMBER.stepFlightPhysics = function stepFlightPhysics(plane, controls, dt, windSample) {
+  const wind = windSample && windSample.crosswindMps != null ? windSample
+    : EMBER.sampleWindAt(EMBER.createWindField(windSample), plane, plane.gustPhase);
   plane.throttle = Math.max(0, Math.min(1, plane.throttle + controls.throttleDelta * dt * 0.55));
   const enginePower = plane.fuel > 0 ? plane.throttle : 0;
   if (plane.fuel > 0) plane.fuel = Math.max(0, plane.fuel - dt * (0.22 + plane.throttle * 0.85));
@@ -47,19 +50,34 @@ EMBER.stepFlightPhysics = function stepFlightPhysics(plane, controls, dt, weathe
   plane.speedMps = Math.max(9, Math.min(86, plane.speedMps + (thrustAccel - dragAccel + gravityAlongPath) * dt));
 
   plane.gustPhase += dt;
-  const gustLift = Math.sin(plane.gustPhase * 1.7) * wind.gust * 3.2
-    + Math.sin(plane.gustPhase * 4.3) * wind.gust * 1.4;
   const climb = Math.sin(plane.pitch) * plane.speedMps * liftFactor;
   const sink = plane.stalled ? -13 : -(1 - liftFactor) * 7.5;
-  plane.verticalMps = climb + sink + gustLift;
+  plane.verticalMps = climb + sink + wind.verticalGustMps;
   plane.y += plane.verticalMps * dt;
 
-  const drift = wind.crosswind || 0;
-  plane.x += (Math.sin(plane.heading) * plane.speedMps + drift) * dt;
+  /* the wind field shoves her sideways and rolls her wings; the pilot
+     reads it on the HUD wind box and crabs into it to hold a line */
+  EMBER.applyWindDriftToAircraft(plane, wind, dt);
+  plane.x += Math.sin(plane.heading) * plane.speedMps * dt;
   plane.z += Math.cos(plane.heading) * plane.speedMps * dt;
   plane.propAngle += dt * (6 + enginePower * 85);
   plane.onGround = false;
   return plane;
+};
+
+/* Grade a runway touchdown the way the tower would: sink rate first,
+   centreline second. BUTTER is the landing pilots brag about. */
+EMBER.gradeLandingTouchdown = function gradeLandingTouchdown(sinkMps, centreOffsetMetres) {
+  if (sinkMps > 4.4 || centreOffsetMetres > 34) return 'HARD';
+  if (sinkMps > 2.2 || centreOffsetMetres > 22) return 'FIRM';
+  return 'BUTTER';
+};
+
+/* Ideal height on the Ember Cay glidepath: the game compresses a real
+   3-degree slope so the approach reads on screen, and the PAPI lights
+   plus HUD glide indicator both judge against this same line. */
+EMBER.glidepathHeightAt = function glidepathHeightAt(distanceToThresholdMetres) {
+  return 30 + Math.max(0, distanceToThresholdMetres) * 0.30;
 };
 
 EMBER.checkGroundContact = function checkGroundContact(plane) {
@@ -75,9 +93,7 @@ EMBER.checkGroundContact = function checkGroundContact(plane) {
   const wingsLevel = Math.abs(plane.roll) < 0.28;
   if (overRunway && wingsLevel && sink < 7 && speedKt < 118) {
     const centreOffset = Math.abs(plane.x - runway.x);
-    let grade = 'BUTTER';
-    if (sink > 2.2 || centreOffset > 22) grade = 'FIRM';
-    if (sink > 4.4 || centreOffset > 34) grade = 'HARD';
+    const grade = EMBER.gradeLandingTouchdown(sink, centreOffset);
     return { kind: 'landing', grade, sink, speedKt, centreOffset };
   }
   if (groundY <= waterY + 1 && sink < 5 && wingsLevel && speedKt < 92) {
