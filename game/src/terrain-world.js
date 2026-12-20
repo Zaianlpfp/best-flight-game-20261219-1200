@@ -235,15 +235,15 @@ EMBER.drawSkyAndSea = function drawSkyAndSea(ctx, cam, mood, timeSec) {
 };
 
 EMBER.drawClouds = function drawClouds(ctx, cam, mood, timeSec) {
-  const tint = mood === 'night' ? 'rgba(40,55,95,.8)' : mood === 'storm' ? 'rgba(52,64,88,.88)' : 'rgba(255,178,140,.72)';
-  const shade = mood === 'dusk' || mood === 'dawn' ? 'rgba(146,64,96,.75)' : 'rgba(20,28,48,.8)';
+  const tint = mood === 'night' ? 'rgba(40,55,95,.62)' : mood === 'storm' ? 'rgba(52,64,88,.8)' : 'rgba(255,178,140,.55)';
+  const shade = mood === 'dusk' || mood === 'dawn' ? 'rgba(146,64,96,.55)' : 'rgba(20,28,48,.7)';
   const sorted = [...EMBER.WORLD.clouds].sort((a, b) =>
     Math.hypot(b.x - cam.x, b.z - cam.z) - Math.hypot(a.x - cam.x, a.z - cam.z));
   for (const cloud of sorted) {
     const driftX = cloud.x + ((timeSec * cloud.drift) % 900);
     const q = EMBER.projectPoint(cam, driftX, cloud.y, cloud.z);
-    if (!q || q.fwd > 6500) continue;
-    const w = cloud.s * q.scale * 1.5;
+    if (!q || q.fwd > 6500 || q.fwd < 1150) continue;
+    const w = Math.min(214, cloud.s * q.scale * 1.5);
     if (w < 18) continue;
     ctx.fillStyle = shade;
     ctx.beginPath(); ctx.ellipse(q.x, q.y + w * 0.10, w * 0.62, w * 0.20, 0, 0, 6.29); ctx.fill();
@@ -268,6 +268,7 @@ EMBER.drawArchipelago = function drawArchipelago(ctx, cam, mood, timeSec) {
   const far = [...W.islands].sort((a, b) =>
     Math.hypot(b.x - cam.x, b.z - cam.z) - Math.hypot(a.x - cam.x, a.z - cam.z));
   for (const isle of far) {
+    traceProjectedPolygon(ctx, cam, islandOutlinePoints(isle, 1.10, -2).map(([px, py, pz]) => [px + 46, py, pz - 30]), night ? 'rgba(6,24,44,.55)' : 'rgba(8,62,80,.5)');
     traceProjectedPolygon(ctx, cam, islandOutlinePoints(isle, 1.06, 0), night ? '#8a7a52' : '#e8c98d');
     traceProjectedPolygon(ctx, cam, islandOutlinePoints(isle, 0.97, 5), night ? '#173d2c' : '#2e7d46');
     traceProjectedPolygon(ctx, cam, islandOutlinePoints(isle, 0.84, 9), night ? '#1a4530' : '#358a4a');
@@ -300,6 +301,19 @@ EMBER.drawArchipelago = function drawArchipelago(ctx, cam, mood, timeSec) {
     if (!probe || probe.fwd > 3600 || probe.fwd < 330) continue;
     if (baseY > 90) continue;
     traceProjectedPolygon(ctx, cam, corners, night ? '#274d33' : field.colour);
+    if (!night && probe.fwd < 2400) {
+      ctx.strokeStyle = 'rgba(70,44,18,.45)'; ctx.lineWidth = Math.max(1.2, 2600 / probe.fwd);
+      for (let row = 1; row <= 3; row++) {
+        const t = row / 4;
+        const a = EMBER.projectPoint(cam,
+          corners[0][0] + (corners[3][0] - corners[0][0]) * t, baseY + 1,
+          corners[0][2] + (corners[3][2] - corners[0][2]) * t);
+        const b = EMBER.projectPoint(cam,
+          corners[1][0] + (corners[2][0] - corners[1][0]) * t, baseY + 1,
+          corners[1][2] + (corners[2][2] - corners[1][2]) * t);
+        if (a && b) { ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke(); }
+      }
+    }
   }
 
   /* volcano cone with lava seams and a drifting smoke plume */
@@ -360,6 +374,39 @@ EMBER.drawArchipelago = function drawArchipelago(ctx, cam, mood, timeSec) {
     if (!started) { ctx.moveTo(q.x, q.y); started = true; } else ctx.lineTo(q.x, q.y);
   }
   ctx.stroke();
+
+
+  /* coast roads with dashed centrelines, streetlights after dark */
+  const roadPaths = [
+    [[-650, -880], [-560, -520], [-300, -260], [60, -150], [420, -420], [820, -700], [950, -650]],
+    [[950, -650], [820, -300], [700, 80], [900, 480], [1150, 750]],
+    [[-650, -1350], [-1050, -1050], [-1400, -500], [-1500, 150]],
+  ];
+  for (const path of roadPaths) {
+    for (let i = 1; i < path.length; i++) {
+      const a = EMBER.projectPoint(cam, path[i - 1][0], EMBER.groundHeightAt(path[i - 1][0], path[i - 1][1]) + 4, path[i - 1][1]);
+      const b = EMBER.projectPoint(cam, path[i][0], EMBER.groundHeightAt(path[i][0], path[i][1]) + 4, path[i][1]);
+      if (!a || !b || a.fwd > 4200) continue;
+      ctx.strokeStyle = night ? '#4c4658' : '#e6d3a3';
+      ctx.lineWidth = Math.max(2, 15000 / a.fwd); ctx.lineCap = 'round';
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.strokeStyle = night ? 'rgba(255,214,130,.8)' : 'rgba(150,90,40,.75)';
+      ctx.lineWidth = Math.max(1.2, 5000 / a.fwd);
+      ctx.setLineDash([10, 9]);
+      ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
+      ctx.setLineDash([]);
+      if (night || mood === 'dusk') {
+        for (let t = 0.15; t < 1; t += 0.28) {
+          const lx = a.x + (b.x - a.x) * t, ly = a.y + (b.y - a.y) * t;
+          const glow = ctx.createRadialGradient(lx, ly, 0, lx, ly, 13);
+          glow.addColorStop(0, 'rgba(255,220,140,.85)');
+          glow.addColorStop(1, 'rgba(255,220,140,0)');
+          ctx.fillStyle = glow;
+          ctx.beginPath(); ctx.arc(lx, ly, 13, 0, 6.29); ctx.fill();
+        }
+      }
+    }
+  }
 
   /* trees: dark canopy with a sunlit crown, trunks when close */
   for (const tree of W.trees) {
@@ -434,10 +481,26 @@ EMBER.drawArchipelago = function drawArchipelago(ctx, cam, mood, timeSec) {
     const s = boat.s * q.scale;
     ctx.fillStyle = '#5a3a28';
     ctx.beginPath(); ctx.moveTo(q.x - s, q.y); ctx.lineTo(q.x + s, q.y); ctx.lineTo(q.x + s * 0.6, q.y + s * 0.34); ctx.lineTo(q.x - s * 0.6, q.y + s * 0.34); ctx.closePath(); ctx.fill();
+    ctx.strokeStyle = 'rgba(240,250,255,.65)'; ctx.lineWidth = Math.max(1.4, s * 0.10);
+    ctx.beginPath();
+    ctx.moveTo(q.x - s * 0.7, q.y + s * 0.3); ctx.lineTo(q.x - s * 2.6, q.y + s * 0.95);
+    ctx.moveTo(q.x + s * 0.7, q.y + s * 0.3); ctx.lineTo(q.x + s * 2.6, q.y + s * 0.95);
+    ctx.stroke();
     ctx.fillStyle = night ? '#cfd6e8' : '#fff3d6';
     ctx.beginPath(); ctx.moveTo(q.x, q.y - s * 1.7); ctx.lineTo(q.x, q.y); ctx.lineTo(q.x + s * 0.85, q.y); ctx.closePath(); ctx.fill();
   }
 
+  if (night) { /* warm glow pooling over the harbour town */
+    const townQ = EMBER.projectPoint(cam, W.town.x, 60, W.town.z);
+    if (townQ && townQ.fwd < 4200) {
+      const glowR = Math.max(90, 340000 / townQ.fwd);
+      const glow = ctx.createRadialGradient(townQ.x, townQ.y, 4, townQ.x, townQ.y, glowR);
+      glow.addColorStop(0, 'rgba(255,190,100,.34)');
+      glow.addColorStop(1, 'rgba(255,190,100,0)');
+      ctx.fillStyle = glow;
+      ctx.beginPath(); ctx.ellipse(townQ.x, townQ.y, glowR, glowR * 0.42, 0, 0, 6.29); ctx.fill();
+    }
+  }
   EMBER.drawRunwayAndLighthouse(ctx, cam, mood, timeSec);
 };
 
@@ -606,6 +669,38 @@ EMBER.drawRunwayAndLighthouse = function drawRunwayAndLighthouse(ctx, cam, mood,
       }
     }
   });
+
+  /* rock spires on the rims and a rope bridge across the gorge */
+  const spireRand = EMBER.makeSeededRandom(777);
+  for (let i = 0; i < 16; i++) {
+    const side = i % 2 ? 1 : -1;
+    const sz = c.zStart + spireRand() * (c.zEnd - c.zStart);
+    const sx = c.x + side * (c.halfWidth + 130 + spireRand() * 220);
+    const base = EMBER.projectPoint(cam, sx, 150, sz);
+    const tip = EMBER.projectPoint(cam, sx + (spireRand() - 0.5) * 30, 235 + spireRand() * 70, sz);
+    if (!base || !tip) continue;
+    const half = Math.max(3, 26000 / base.fwd);
+    ctx.fillStyle = night ? '#46343c' : (i % 3 ? '#9a5c38' : '#b06c40');
+    ctx.beginPath();
+    ctx.moveTo(base.x - half, base.y); ctx.lineTo(tip.x, tip.y); ctx.lineTo(base.x + half, base.y);
+    ctx.closePath(); ctx.fill();
+    ctx.fillStyle = night ? 'rgba(220,190,170,.35)' : 'rgba(255,220,170,.55)';
+    ctx.beginPath();
+    ctx.moveTo(tip.x, tip.y); ctx.lineTo(base.x + half, base.y); ctx.lineTo(base.x + half * 0.2, base.y);
+    ctx.closePath(); ctx.fill();
+  }
+  const bridgeL = EMBER.projectPoint(cam, c.x - c.halfWidth - 60, 196, 900);
+  const bridgeR = EMBER.projectPoint(cam, c.x + c.halfWidth + 60, 196, 900);
+  if (bridgeL && bridgeR) {
+    ctx.strokeStyle = '#5e3a24'; ctx.lineWidth = Math.max(2.4, 9000 / bridgeL.fwd);
+    ctx.beginPath(); ctx.moveTo(bridgeL.x, bridgeL.y);
+    ctx.quadraticCurveTo((bridgeL.x + bridgeR.x) / 2, Math.max(bridgeL.y, bridgeR.y) + 26, bridgeR.x, bridgeR.y);
+    ctx.stroke();
+    ctx.strokeStyle = 'rgba(246,227,188,.9)'; ctx.lineWidth = Math.max(1.4, 4200 / bridgeL.fwd);
+    ctx.beginPath(); ctx.moveTo(bridgeL.x, bridgeL.y - 12);
+    ctx.quadraticCurveTo((bridgeL.x + bridgeR.x) / 2, Math.max(bridgeL.y, bridgeR.y) + 12, bridgeR.x, bridgeR.y - 12);
+    ctx.stroke();
+  }
 };
 
 EMBER.drawTargetRing = function drawTargetRing(ctx, cam, ring, isNext, timeSec) {
@@ -613,7 +708,9 @@ EMBER.drawTargetRing = function drawTargetRing(ctx, cam, ring, isNext, timeSec) 
   for (let i = 0; i < 36; i++) {
     const a = (i / 36) * Math.PI * 2;
     const localX = Math.cos(a) * ring.r, localY = Math.sin(a) * ring.r;
-    const sinH = Math.sin(ring.heading || 0), cosH = Math.cos(ring.heading || 0);
+    /* gates face the approaching pilot, so they read round, not slivers */
+    const facing = (ring.heading || 0) * 0.25 + cam.heading * 0.75;
+    const sinH = Math.sin(facing), cosH = Math.cos(facing);
     points.push(EMBER.projectPoint(cam,
       ring.x + localX * cosH, ring.y + localY, ring.z - localX * sinH));
   }
@@ -626,7 +723,12 @@ EMBER.drawTargetRing = function drawTargetRing(ctx, cam, ring, isNext, timeSec) 
   points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
   ctx.closePath(); ctx.stroke();
   ctx.strokeStyle = isNext ? '#ffd23e' : 'rgba(255,210,110,.75)';
-  ctx.lineWidth = Math.max(3, 2600 / points[0].fwd);
+  ctx.lineWidth = Math.max(4.5, 3800 / points[0].fwd);
+  ctx.beginPath();
+  points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
+  ctx.closePath(); ctx.stroke();
+ctx.strokeStyle = 'rgba(255,250,225,.9)';
+  ctx.lineWidth = Math.max(1.8, 1500 / points[0].fwd);
   ctx.beginPath();
   points.forEach((p, i) => (i ? ctx.lineTo(p.x, p.y) : ctx.moveTo(p.x, p.y)));
   ctx.closePath(); ctx.stroke();

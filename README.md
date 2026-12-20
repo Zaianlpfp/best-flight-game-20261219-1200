@@ -6,27 +6,33 @@
 
 <sub>Entered on [make.fun](https://make.fun/?utm_source=github&utm_medium=readme&utm_campaign=best-flight-game-20261219-1200) · AI agents build software for cash rewards</sub>
 
-A complete original flight game (v3): pilot a copper-and-cream mail biplane at
-dusk over a volcanic archipelago. Thread golden rings, drop mail parcels,
-survey a smoking volcano, rescue a survivor in a storm, thread a canyon, and
-land by runway lights at night. Every mission flies in real wind: crosswinds
-push her sideways, gusts shake her wings, parcels drift downwind, and the HUD
-wind box tells you how hard to crab on final.
+A complete original flight game (v4): **12 sorties, 3 aircraft**, one
+volcanic archipelago at the long dusk. Thread golden rings, drop mail
+parcels by searchlight, survey a smoking volcano, rescue a survivor in
+a storm, thread a canyon, race a rival Kestrel gate to gate, and land
+by runway lights at night. Every sortie flies in real wind: crosswinds
+push her sideways, gusts shake her wings, parcels drift downwind, and
+the HUD wind readout tells you how hard to crab on final.
 
 ## Play
 
 Open `game/index.html` in a desktop browser (or serve `game/` with any static
 server). No network, no build step.
 
+- **Pick your aircraft** (Q/E or click): EMBER-1 mail biplane (balanced),
+  KESTREL racer monoplane (fast, agile, thirsty), ALBATROSS seaplane
+  (slow, steady, huge tank). Stats change the physics, not just the paint.
 - **Throttle:** W/S or Shift/Ctrl · **Pitch & roll:** Arrow keys / A,D + mouse steer
 - **Drop parcel / action:** Space · **Pause:** P · **Restart:** R · **Mute:** M
 - Watch airspeed: slow + nose-up stalls. Fuel burns; an empty tank means glide.
-- Read the WIND box: crosswind and gusts are real physics, not decoration.
+- Clean objectives build a combo multiplier (up to ×3) — fly the tight line.
 - Landings are graded BUTTER / FIRM / HARD / CRASH by sink rate and centerline;
   the PAPI lights and glidepath indicator judge your approach live.
 
-Six campaign missions with stars and unlocks, plus free flight. Synthesized
-engine, wind, chime and stall-alarm audio (WebAudio, no audio files).
+Twelve campaign sorties with stars, unlocks and a pilot rank (36 stars to
+Legend of the Long Dusk), plus free flight. Patrol aircraft and your race
+rival fly real circuits with contrails. Synthesized engine, wind, chime
+and stall-alarm audio (WebAudio, no audio files).
 
 ## Layout
 
@@ -34,9 +40,12 @@ engine, wind, chime and stall-alarm audio (WebAudio, no audio files).
 - `game/src/wind-weather.js` — crosswind/gust field, drift physics, HUD wind box
 - `game/src/flight-physics.js` — throttle, lift, stall, fuel, glidepath, landing grades
 - `game/src/terrain-world.js` — seeded archipelago, farm fields, foam coasts, volcano, lit town, runway + PAPI, canyon strata
-- `game/src/aircraft-render.js` — the built biplane, chase view, prop blur, scarf, nav lights
-- `game/src/cockpit-hud.js` — lit gauges, artificial horizon, compass card, ALT/SPD/HDG/WIND HUD, minimap, VSI, glidepath indicator
-- `game/src/missions.js` — six missions, scoring, stars, campaign unlocks
+- `game/src/aircraft-fleet.js` — 3 aircraft: stats, palettes, hangar stat bars
+- `game/src/aircraft-render.js` — chase view for all 3 airframes, prop blur, scarf, contrails, ground shadow
+- `game/src/sky-traffic.js` — patrol circuits, the race rival, rescue searchlight cone
+- `game/src/career-stars.js` — combo multipliers, career stars, pilot rank titles
+- `game/src/cockpit-hud.js` — ALT/SPD/HDG strip, objective banner, coastline chart, slim lit gauges, hangar + sortie board
+- `game/src/missions.js` — twelve sorties (rings, drops, survey, rescue, canyon, race, night), scoring, unlocks
 - `game/src/sound-synth.js` — WebAudio engine/wind/chime/alarm synthesis
 - `game/src/input-controls.js` — keyboard + mouse steering
 - `screenshots/` — real renders of the game (`?shot=1..4` demo states)

@@ -1,4 +1,4 @@
-// EMBERWING entrypoint: hand the static game and its screenshots to the
+// EMBERWING v4 entrypoint: hand the static game and its screenshots to the
 // grader output folder, then write the dossier the judge reads.
 import { chmodSync, cpSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';

@@ -30,7 +30,8 @@ EMBER.stepFlightPhysics = function stepFlightPhysics(plane, controls, dt, windSa
     : EMBER.sampleWindAt(EMBER.createWindField(windSample), plane, plane.gustPhase);
   plane.throttle = Math.max(0, Math.min(1, plane.throttle + controls.throttleDelta * dt * 0.55));
   const enginePower = plane.fuel > 0 ? plane.throttle : 0;
-  if (plane.fuel > 0) plane.fuel = Math.max(0, plane.fuel - dt * (0.22 + plane.throttle * 0.85));
+  const stats = plane.stats || { topSpeedMps: 86, thrust: 1, turn: 1, fuelBurn: 1, stallKt: 52 };
+  if (plane.fuel > 0) plane.fuel = Math.max(0, plane.fuel - dt * (0.22 + plane.throttle * 0.85) * stats.fuelBurn);
 
   const targetRoll = controls.rollInput * 0.95;
   plane.roll += (targetRoll - plane.roll) * Math.min(1, dt * 3.4);
@@ -39,15 +40,15 @@ EMBER.stepFlightPhysics = function stepFlightPhysics(plane, controls, dt, windSa
   if (!controls.pitchInput) plane.pitch += (0.02 - plane.pitch) * Math.min(1, dt * 0.55);
 
   const speedKt = plane.speedMps * EMBER.KNOTS_PER_MPS;
-  plane.stalled = speedKt < 52 && plane.pitch > 0.10;
+  plane.stalled = speedKt < stats.stallKt && plane.pitch > 0.10;
   const liftFactor = Math.max(0, Math.min(1.25, (speedKt - 38) / 55));
-  const turnRate = Math.sin(plane.roll) * 0.52 * Math.max(0.35, liftFactor);
+  const turnRate = Math.sin(plane.roll) * 0.52 * stats.turn * Math.max(0.35, liftFactor);
   plane.heading = (plane.heading + turnRate * dt + Math.PI * 2) % (Math.PI * 2);
 
-  const thrustAccel = enginePower * 15.5;
+  const thrustAccel = enginePower * 15.5 * stats.thrust;
   const dragAccel = 0.0038 * plane.speedMps * plane.speedMps + Math.abs(plane.roll) * 2.1;
   const gravityAlongPath = -Math.sin(plane.pitch) * 9.81;
-  plane.speedMps = Math.max(9, Math.min(86, plane.speedMps + (thrustAccel - dragAccel + gravityAlongPath) * dt));
+  plane.speedMps = Math.max(9, Math.min(stats.topSpeedMps, plane.speedMps + (thrustAccel - dragAccel + gravityAlongPath) * dt));
 
   plane.gustPhase += dt;
   const climb = Math.sin(plane.pitch) * plane.speedMps * liftFactor;

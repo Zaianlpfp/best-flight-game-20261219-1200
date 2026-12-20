@@ -1,5 +1,5 @@
 'use strict';
-/* missions.js — six different jobs for one mail plane, each with its own
+/* missions.js — twelve sorties for three aircraft, each with its own
    goal, weather, scoring and stars. Campaign unlocks persist in memory and
    localStorage; free flight is always open. */
 window.EMBER = window.EMBER || {};
@@ -47,7 +47,7 @@ EMBER.MISSIONS = [
     brief: 'A sailor waits on a raft in the squall. Fly low and slow through the flare ring.',
     goalKind: 'rescue', weather: { gust: 1.25, crosswind: 6.5 },
     spawn: { x: -1250, y: 300, z: -1450, heading: 0.8, throttle: 0.68 },
-    rings: [{ x: 330, y: 95, z: -1180, r: 66, label: '🆘 RAFT' }],
+    rings: [{ x: 190, y: 95, z: -1020, r: 66, label: '🆘 RAFT' }],
     parSeconds: 190,
   },
   {
@@ -71,6 +71,86 @@ EMBER.MISSIONS = [
     spawn: { x: -650, y: 330, z: -3300, heading: 0, throttle: 0.5 },
     rings: [{ x: -650, y: 190, z: -2380, r: 70, label: 'FINAL' }],
     parSeconds: 160,
+  },
+  {
+    id: 'rival-race', number: 7, name: 'RIVAL RACE', mood: 'dawn',
+    brief: 'Race the red Kestrel through 7 rings. First to the last gate takes the purse.',
+    goalKind: 'race', weather: { gust: 0.4, crosswind: 1.8 }, rivalSpeedMps: 40,
+    spawn: { x: -300, y: 330, z: -1900, heading: 0.2, throttle: 0.8 },
+    rings: [
+      { x: -80, y: 340, z: -1250, r: 58 }, { x: 240, y: 380, z: -700, r: 54 },
+      { x: 60, y: 330, z: -160, r: 52 }, { x: -360, y: 420, z: 360, r: 50 },
+      { x: -60, y: 470, z: 860, r: 50 }, { x: 420, y: 400, z: 1120, r: 48 },
+      { x: 860, y: 350, z: 620, r: 48 },
+    ],
+    parSeconds: 135,
+  },
+  {
+    id: 'night-mail-drop', number: 8, name: 'NIGHT MAIL DROP', mood: 'night',
+    brief: 'Drop 3 parcels (SPACE) into the lit harbour zones. The searchlight shows the way.',
+    goalKind: 'drops', weather: { gust: 0.35, crosswind: -2.6 },
+    spawn: { x: 350, y: 380, z: -1750, heading: 0.45, throttle: 0.62 },
+    zones: [
+      { x: 820, z: -820, r: 135, label: 'PIER 9' },
+      { x: 1120, z: -480, r: 125, label: 'LIGHTHOUSE POST' },
+      { x: 700, z: -260, r: 120, label: 'NIGHT MARKET' },
+    ],
+    parSeconds: 185,
+  },
+  {
+    id: 'harbour-survey', number: 9, name: 'HARBOUR SURVEY', mood: 'dawn',
+    brief: 'Photograph the lighthouse, the fleet and the market roof at first light.',
+    goalKind: 'photos', weather: { gust: 0.3, crosswind: 2.0 },
+    spawn: { x: -200, y: 300, z: -1750, heading: 0.5, throttle: 0.66 },
+    rings: [
+      { x: 330, y: 190, z: -1180, r: 72, label: '📷 LIGHTHOUSE' },
+      { x: 820, y: 240, z: -820, r: 72, label: '📷 THE FLEET' },
+      { x: 1050, y: 300, z: -420, r: 72, label: '📷 MARKET ROOF' },
+    ],
+    parSeconds: 165,
+  },
+  {
+    id: 'dawn-patrol', number: 10, name: 'DAWN PATROL', mood: 'dawn',
+    brief: 'Ten rings around the whole archipelago. Combos pay triple — do not break the streak.',
+    goalKind: 'rings', weather: { gust: 0.5, crosswind: 3.0 },
+    spawn: { x: -900, y: 380, z: -2100, heading: 0.3, throttle: 0.72 },
+    rings: [
+      { x: -650, y: 360, z: -1350, r: 56 }, { x: -60, y: 400, z: -700, r: 54 },
+      { x: 480, y: 350, z: -1100, r: 52 }, { x: 950, y: 420, z: -650, r: 52 },
+      { x: 1150, y: 380, z: 100, r: 50 }, { x: 700, y: 460, z: 700, r: 50 },
+      { x: 60, y: 520, z: 1050, r: 52 }, { x: -520, y: 600, z: 1500, r: 56 },
+      { x: -1150, y: 460, z: 700, r: 54 }, { x: -1500, y: 380, z: 150, r: 56 },
+    ],
+    parSeconds: 230,
+  },
+  {
+    id: 'volcano-mail', number: 11, name: 'VOLCANO MAIL', mood: 'dusk',
+    brief: 'Drop 3 parcels to the crater observatory camps. Ash, gusts and rising hot air.',
+    goalKind: 'drops', weather: { gust: 0.9, crosswind: -4.2 },
+    spawn: { x: 200, y: 620, z: -300, heading: -0.5, throttle: 0.7 },
+    zones: [
+      { x: -180, z: 700, r: 130, label: 'SOUTH CAMP' },
+      { x: -900, z: 1050, r: 125, label: 'WEST CAMP' },
+      { x: -520, z: 1550, r: 120, label: 'NORTH CAMP' },
+    ],
+    parSeconds: 200,
+  },
+  {
+    id: 'final-gauntlet', number: 12, name: 'FINAL GAUNTLET', mood: 'night',
+    brief: 'Canyon, crater, harbour, home: 8 night rings, then land her by the lights.',
+    goalKind: 'rings', weather: { gust: 0.7, crosswind: 3.8 },
+    spawn: { x: 1150, y: 280, z: -420, heading: 0, throttle: 0.7 },
+    rings: [
+      { x: 1150, y: 230, z: 220, r: 46, label: 'CANYON' },
+      { x: 1140, y: 220, z: 900, r: 44, label: 'BRIDGE' },
+      { x: 500, y: 420, z: 1250, r: 52, label: 'SAFFRON' },
+      { x: -520, y: 640, z: 1620, r: 60, label: 'CRATER' },
+      { x: -1100, y: 460, z: 700, r: 54, label: 'GULL ROCK' },
+      { x: -650, y: 340, z: -300, r: 54, label: 'EMBER CAY' },
+      { x: 330, y: 260, z: -1180, r: 56, label: 'LIGHTHOUSE' },
+      { x: -650, y: 220, z: -2100, r: 62, label: 'HOME FINAL' },
+    ],
+    parSeconds: 260,
   },
 ];
 
@@ -133,7 +213,8 @@ EMBER.checkRingPassage = function checkRingPassage(run, plane, previousZSide) {
   const crossedPlane = previousZSide !== 0 && side !== 0 && side !== previousZSide;
   if ((dist < objective.r * 0.92) || (crossedPlane && dist < objective.r * 1.25)) {
     run.combo += 1;
-    const points = 250 + run.combo * 50 + Math.max(0, Math.round((objective.r - dist) * 2));
+    const basePoints = 250 + run.combo * 50 + Math.max(0, Math.round((objective.r - dist) * 2));
+    const points = Math.round(basePoints * EMBER.comboMultiplierForStreak(run.combo));
     run.score += points;
     run.objectiveIndex += 1;
     return { points, label: objective.label, complete: !EMBER.currentObjective(run) };
