@@ -94,7 +94,9 @@ EMBER.projectPoint = function projectPoint(cam, x, y, z) {
   const fwd = dx * sinH + dz * cosH;
   const right = dx * cosH - dz * sinH;
   if (fwd < 6) return null;
-  const scale = 880 / fwd;
+  /* cam.zoom is the banking camera's speed kick: a few percent of
+     extra focal length when she is fast and banked (v5 depth-fx) */
+  const scale = 880 * (cam.zoom || 1) / fwd;
   let sx = 640 + right * scale;
   let sy = 292 + cam.pitch * 540 + (cam.y - y) * scale;
   const roll = -cam.roll * 0.82;
@@ -169,6 +171,30 @@ EMBER.drawSkyAndSea = function drawSkyAndSea(ctx, cam, mood, timeSec) {
   ctx.lineTo(1360, horizonY + Math.tan(-cam.roll * 0.82) * 720);
   ctx.lineTo(1360, 740); ctx.lineTo(-80, 740); ctx.closePath(); ctx.fill();
 
+  /* v5: two distant ridge silhouettes on the horizon, parallaxed by
+     heading, so the sky has a far shore instead of ending flat.
+     The nearer ridge is darker; both catch a rim of the mood light. */
+  const ridgeLayers = mood === 'night'
+    ? [['rgba(24,38,72,.85)', 34, 0.35], ['rgba(13,24,50,.95)', 58, 0.7]]
+    : mood === 'storm'
+      ? [['rgba(70,86,112,.8)', 30, 0.35], ['rgba(46,60,86,.92)', 52, 0.7]]
+      : [['rgba(122,58,96,.72)', 36, 0.35], ['rgba(84,38,74,.9)', 62, 0.7]];
+  ridgeLayers.forEach(([colour, height, parallax], layer) => {
+    const shift = -cam.heading * 260 * parallax;
+    ctx.fillStyle = colour;
+    ctx.beginPath();
+    ctx.moveTo(-90, horizonY + 6);
+    for (let x = -90; x <= 1370; x += 58) {
+      const peak = height * (0.45
+        + 0.34 * Math.sin((x + shift) * 0.008 + layer * 2.4)
+        + 0.21 * Math.sin((x + shift) * 0.021 + layer * 5.1));
+      ctx.lineTo(x, horizonY + 4 - Math.max(6, peak)
+        + Math.tan(-cam.roll * 0.82) * (x - 640));
+    }
+    ctx.lineTo(1370, horizonY + 10);
+    ctx.closePath(); ctx.fill();
+  });
+
   ctx.strokeStyle = mood === 'night' ? 'rgba(190,220,255,.35)' : 'rgba(255,214,150,.5)';
   ctx.lineWidth = 2;
   for (const sp of EMBER.WORLD.sparkles) {
@@ -242,8 +268,8 @@ EMBER.drawClouds = function drawClouds(ctx, cam, mood, timeSec) {
   for (const cloud of sorted) {
     const driftX = cloud.x + ((timeSec * cloud.drift) % 900);
     const q = EMBER.projectPoint(cam, driftX, cloud.y, cloud.z);
-    if (!q || q.fwd > 6500 || q.fwd < 1150) continue;
-    const w = Math.min(214, cloud.s * q.scale * 1.5);
+    if (!q || q.fwd > 6500 || q.fwd < 880) continue;
+    const w = Math.min(296, cloud.s * q.scale * 1.65);
     if (w < 18) continue;
     ctx.fillStyle = shade;
     ctx.beginPath(); ctx.ellipse(q.x, q.y + w * 0.10, w * 0.62, w * 0.20, 0, 0, 6.29); ctx.fill();
@@ -471,14 +497,31 @@ EMBER.drawArchipelago = function drawArchipelago(ctx, cam, mood, timeSec) {
           ctx.fillRect(wx - ws / 2, wy - ws * 0.62, ws, ws * 1.24);
         }
       }
+      /* v5: a few harbour roofs carry neon signs after dark — pink,
+         cyan and amber tubes with a halo, the town's night face */
+      if (night && house.roof > 0.80) {
+        const neon = ['#ff5fa2', '#37e0d4', '#ffb02e'][Math.floor(house.lit * 3) % 3];
+        const signW = Math.max(10, house.w * corners[0].scale * 0.85);
+        const signX = (tops[2].x + tops[3].x) / 2;
+        const signY = Math.min(tops[2].y, tops[3].y) - signW * 0.16;
+        ctx.save();
+        ctx.shadowColor = neon; ctx.shadowBlur = 13;
+        ctx.strokeStyle = neon; ctx.lineWidth = 2;
+        ctx.beginPath();
+        ctx.roundRect(signX - signW / 2, signY - signW * 0.17, signW, signW * 0.34, 4);
+        ctx.stroke();
+        ctx.fillStyle = neon;
+        ctx.beginPath(); ctx.arc(signX, signY, Math.max(2, signW * 0.07), 0, 6.29); ctx.fill();
+        ctx.restore();
+      }
     }
   }
 
   /* boats with cream sails */
   for (const boat of W.boats) {
     const q = EMBER.projectPoint(cam, boat.x, 4, boat.z);
-    if (!q || q.fwd > 3000) continue;
-    const s = boat.s * q.scale;
+    if (!q || q.fwd > 3000 || q.fwd < 720) continue;
+    const s = Math.min(24, boat.s * q.scale);
     ctx.fillStyle = '#5a3a28';
     ctx.beginPath(); ctx.moveTo(q.x - s, q.y); ctx.lineTo(q.x + s, q.y); ctx.lineTo(q.x + s * 0.6, q.y + s * 0.34); ctx.lineTo(q.x - s * 0.6, q.y + s * 0.34); ctx.closePath(); ctx.fill();
     ctx.strokeStyle = 'rgba(240,250,255,.65)'; ctx.lineWidth = Math.max(1.4, s * 0.10);
@@ -563,6 +606,24 @@ EMBER.drawRunwayAndLighthouse = function drawRunwayAndLighthouse(ctx, cam, mood,
       ctx.beginPath(); ctx.arc(q.x, q.y, rad, 0, 6.29); ctx.fill();
     });
   }
+  /* v5: sequenced approach flashers — the "rabbit" — a strobe that
+     races down the centreline toward the threshold, punching through
+     dawn fog so the runway announces itself before it is visible */
+  for (let i = 0; i < 6; i++) {
+    const z = r.zNear - 420 + i * 78;
+    const q = EMBER.projectPoint(cam, r.x, 34, z);
+    if (!q || q.fwd > 4200) continue;
+    const phase = (timeSec * 1.6 - i / 6) % 1;
+    const flash = phase < 0.16 ? 1 - phase / 0.16 : 0;
+    const rad = Math.max(2.4, 340 / q.fwd) * (0.7 + flash * 1.5);
+    const glow = ctx.createRadialGradient(q.x, q.y, 0, q.x, q.y, rad * 4.2);
+    glow.addColorStop(0, `rgba(255,252,235,${0.35 + flash * 0.65})`);
+    glow.addColorStop(1, 'rgba(255,240,200,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(q.x, q.y, rad * 4.2, 0, 6.29); ctx.fill();
+    ctx.fillStyle = '#fffdf2';
+    ctx.beginPath(); ctx.arc(q.x, q.y, rad, 0, 6.29); ctx.fill();
+  }
   /* PAPI bar beside the threshold: two red, two white means on glide;
      the split follows the aircraft against the glidepath line */
   const distToThreshold = Math.max(0, r.zNear - cam.z);
@@ -618,7 +679,7 @@ EMBER.drawRunwayAndLighthouse = function drawRunwayAndLighthouse(ctx, cam, mood,
     [c.x - c.halfWidth, 30, c.zStart - 40], [c.x + c.halfWidth, 30, c.zStart - 40],
     [c.x + c.halfWidth, 30, c.zEnd + 320], [c.x - c.halfWidth, 30, c.zEnd + 320],
   ], night ? '#4a3a34' : '#c99a68');
-  ctx.strokeStyle = night ? 'rgba(110,180,255,.85)' : 'rgba(90,215,230,.95)';
+  ctx.strokeStyle = night ? 'rgba(110,180,255,.85)' : mood === 'dusk' ? 'rgba(255,186,104,.95)' : 'rgba(90,215,230,.95)';
   ctx.lineWidth = 6; ctx.lineCap = 'round'; ctx.beginPath();
   let riverStarted = false;
   for (let z = c.zStart - 240; z <= c.zEnd + 300; z += 90) {
@@ -629,7 +690,7 @@ EMBER.drawRunwayAndLighthouse = function drawRunwayAndLighthouse(ctx, cam, mood,
   ctx.stroke();
   const strata = night
     ? ['#33262e', '#3f3038', '#4c3a3e', '#5a4442']
-    : ['#6e4230', '#8a5236', '#a86840', '#c07c4a'];
+    : ['#7a3b26', '#9c4f2c', '#bc6536', '#d67f42'];   /* v5: red-rock gold hour */
   [-1, 1].forEach((side) => {
     for (let z = c.zStart; z < c.zEnd + 160; z += 150) {
       const innerX = c.x + side * c.halfWidth;
@@ -677,9 +738,9 @@ EMBER.drawRunwayAndLighthouse = function drawRunwayAndLighthouse(ctx, cam, mood,
     const sz = c.zStart + spireRand() * (c.zEnd - c.zStart);
     const sx = c.x + side * (c.halfWidth + 130 + spireRand() * 220);
     const base = EMBER.projectPoint(cam, sx, 150, sz);
-    const tip = EMBER.projectPoint(cam, sx + (spireRand() - 0.5) * 30, 235 + spireRand() * 70, sz);
-    if (!base || !tip) continue;
-    const half = Math.max(3, 26000 / base.fwd);
+    const tip = EMBER.projectPoint(cam, sx + (spireRand() - 0.5) * 30, 196 + spireRand() * 32, sz);
+    if (!base || !tip || base.fwd < 680) continue;
+    const half = Math.max(3, Math.min(30, 26000 / base.fwd));
     ctx.fillStyle = night ? '#46343c' : (i % 3 ? '#9a5c38' : '#b06c40');
     ctx.beginPath();
     ctx.moveTo(base.x - half, base.y); ctx.lineTo(tip.x, tip.y); ctx.lineTo(base.x + half, base.y);

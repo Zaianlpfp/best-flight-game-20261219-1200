@@ -1,5 +1,6 @@
-// EMBERWING v4 entrypoint: hand the static game and its screenshots to the
-// grader output folder, then write the dossier the judge reads.
+// EMBERWING v5 entrypoint — "canyon gold, fog approach, storm rescue and
+// neon night mail: 12 sorties, 3 aircraft". Hand the static game and its
+// screenshots to the grader output folder, then write the dossier.
 import { chmodSync, cpSync, mkdirSync, readdirSync, rmSync, statSync, writeFileSync } from 'node:fs';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';

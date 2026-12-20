@@ -1,8 +1,11 @@
 'use strict';
-/* main.js — EMBERWING: THE LONG DUSK (v4). Twelve sorties, three
+/* main.js — EMBERWING: THE LONG DUSK (v5). Twelve sorties, three
    aircraft, a rival racer, living sky traffic, parcel drops drifting
    on the wind field, storm rescue by searchlight, graded landings and
-   the render loop that layers it all into one frame. */
+   the render loop that layers it all into one frame. v5 adds the
+   depth layer (depth-fx.js): vapour ribbons off the wingtips, a
+   banking camera with lag and a speed zoom-kick, foreground terrain
+   passing close under the wing, and a mouse-aimed searchlight. */
 (function startEmberwing() {
   const canvas = document.getElementById('sky');
   const ctx = canvas.getContext('2d');
@@ -26,6 +29,9 @@
   let windField = EMBER.createWindField(null);
   let currentWind = EMBER.sampleWindAt(windField, plane, 0);
   let planeView = null;   /* screenshot poses offset her so the objective reads */
+  let vapourIntensity = 0;            /* smoothed wingtip vapour (depth-fx) */
+  const camLag = { roll: 0, pitch: 0 };  /* banking camera trails her attitude */
+  const searchlight = { on: false, aimX: 880 };  /* L toggles, mouse aims */
 
   function showToast(text) {
     if (shotNumber) return;
@@ -45,6 +51,9 @@
     if (mission && mission.goalKind === 'race') EMBER.startRivalRace(traffic, mission);
     lastObjectiveSide = 0;
     planeView = null;
+    vapourIntensity = 0;
+    camLag.roll = plane.roll; camLag.pitch = plane.pitch;
+    searchlight.on = mood === 'night' || mood === 'storm';
     mode = 'flying';
     sound.unlock();
     showToast(mission ? `${mission.name} — ${mission.brief}` : 'FREE FLIGHT — the archipelago is yours');
@@ -213,6 +222,10 @@
       showToast(mode === 'paused' ? 'Paused — P to resume' : 'Flying');
     }
     if (action === 'action' && mode === 'flying') dropParcel();
+    if (action === 'searchlight' && mode === 'flying') {
+      searchlight.on = !searchlight.on;
+      showToast(searchlight.on ? 'Searchlight on — aim with the mouse' : 'Searchlight off');
+    }
     if (action === 'restart' && mode !== 'menu') startMission(run ? run.mission : null);
     if (action === 'menu') { mode = 'menu'; run = null; mood = 'dusk'; }
     if (action === 'confirm' && mode === 'ended') startMission(run ? run.mission : null);
@@ -273,7 +286,7 @@
     const bobY = 8 + Math.sin(timeSec * 1.9) * 3;
     const raft = EMBER.projectPoint(cam, 190, bobY, -1020);
     if (!raft) return;
-    const s = Math.max(14, Math.min(112, 54 * raft.scale));
+    const s = Math.max(16, Math.min(128, 60 * raft.scale));   /* v5: raft reads big */
     /* white water breaking around the raft */
     ctx.strokeStyle = 'rgba(235,248,255,.85)'; ctx.lineCap = 'round';
     for (let i = 0; i < 4; i++) {
@@ -360,7 +373,14 @@
   }
 
   function renderFrame(timeSec) {
-    const cam = { x: plane.x, y: plane.y, z: plane.z, heading: plane.heading, pitch: plane.pitch, roll: plane.roll };
+    /* v5 banking camera: roll/pitch trail the aircraft by a beat and
+       the focal length kicks a few percent with speed and bank, so
+       the world swings and breathes instead of sliding flat */
+    const cam = {
+      x: plane.x, y: plane.y, z: plane.z, heading: plane.heading,
+      pitch: camLag.pitch, roll: camLag.roll,
+      zoom: 1 + Math.min(0.09, plane.speedMps / 760 + Math.abs(plane.roll) * 0.055),
+    };
     EMBER.drawSkyAndSea(ctx, cam, mood, timeSec);
     EMBER.drawClouds(ctx, cam, mood, timeSec);
     EMBER.drawArchipelago(ctx, cam, mood, timeSec);
@@ -371,15 +391,19 @@
     if (run && run.mission.rings) {
       /* the next ring plus the three beyond it, so a course reads as a
          course — canyon gates especially must queue up in the distance */
-      const lookAhead = run.mission.id === 'canyon-thread' ? 3 : 1;
+      const lookAhead = run.mission.id === 'canyon-thread' ? 0 : 1;  /* canyon gates: one at a time */
       run.mission.rings.forEach((ring, i) => {
         if (i < run.objectiveIndex || i > run.objectiveIndex + lookAhead) return;
         EMBER.drawTargetRing(ctx, cam, { ...ring, label: ring.label || (i + 1) }, i === run.objectiveIndex, timeSec);
       });
     }
     if (run) run.parcelsDropped.forEach((parcel) => EMBER.drawFallingParcel(ctx, cam, parcel));
+    /* v5 depth: foreground terrain/fog/waves/neon pier pass close
+       under the wing, in front of the world, behind the aircraft */
+    if (mode !== 'menu') EMBER.drawForegroundDepth(ctx, cam, mood, timeSec);
     drawStormRain(timeSec);
     if (mode !== 'menu') {
+      EMBER.drawLensFlare(ctx, cam, mood);
       EMBER.drawAircraftShadowOnGround(ctx, cam, plane);
       const viewX = planeView && planeView.x != null ? planeView.x : 640;
       const viewY = planeView && planeView.y != null ? planeView.y : 462;
@@ -389,7 +413,18 @@
       if (run && run.mission.goalKind === 'drops' && mood === 'night' && objective) {
         EMBER.drawSearchlightCone(ctx, cam, viewX, viewY - 30, objective, timeSec);
       }
-      EMBER.drawChaseViewAircraft(ctx, plane, timeSec, planeView, EMBER.aircraftByIndex(selectedAircraft));
+      /* steerable searchlight (L + mouse): a second, pilot-aimed cone */
+      if (searchlight.on) {
+        EMBER.drawSearchlightCone(ctx, cam, viewX, viewY - 24,
+          EMBER.searchlightGroundTarget(plane, searchlight.aimX), timeSec);
+      }
+      const ship = EMBER.aircraftByIndex(selectedAircraft);
+      const halfSpan = ship.shape === 'seaplane' ? 338 : ship.shape === 'monoplane' ? 332 : 316;
+      EMBER.drawVapourRibbons(ctx, plane, planeView, mood, timeSec, vapourIntensity, halfSpan);
+      EMBER.drawChaseViewAircraft(ctx, plane, timeSec, planeView, ship);
+      /* nearer than she is: wisps crossing the frame edges + speed air */
+      EMBER.drawForegroundWisps(ctx, cam, mood, timeSec);
+      EMBER.drawSpeedStreaks(ctx, plane, timeSec);
     }
     if (mode === 'flying' || mode === 'paused' || mode === 'ended') {
       EMBER.drawFlightHud(ctx, plane, run, objective, timeSec, currentWind);
@@ -401,60 +436,71 @@
   }
 
   /* deterministic demo states for the four hand-in screenshots (?shot=1..4):
-     the real game, posed mid-flight — never a composited image. She sits
-     low and to one side in each frame so the ring, runway, raft or canyon
-     gate ahead of her reads whole, even shrunk to a contact sheet. */
+     the real game, posed mid-flight — never a composited image. v5 poses
+     her in four unmistakably different worlds: canyon gold, fogged dawn
+     final, storm rescue, neon night mail. She sits low and to one side
+     so the gate, runway, raft or drop zone ahead reads whole. */
   function poseScreenshotState(number) {
     if (number === '1') {
-      /* cover: big banked biplane foreground left, golden ring whole
-         and huge centre-right, volcano left, lit town + sun right */
+      /* cover: canyon gold — banked biplane huge foreground left,
+         strata cliffs shouldering past both wingtips, the golden
+         canyon gate whole centre-frame, river of light below */
       selectedAircraft = 0;
-      startMission(EMBER.MISSIONS[0]);
-      plane = EMBER.createAircraftState({ x: -260, y: 275, z: -1580, heading: 0.5, throttle: 0.72 });
+      startMission(EMBER.MISSIONS[4]);   /* canyon-thread */
+      mood = 'dusk';
+      plane = EMBER.createAircraftState({ x: 1088, y: 242, z: -300, heading: 0.10, throttle: 0.74 });
       EMBER.applyAircraftStatsToPlane(plane, EMBER.aircraftByIndex(0));
-      plane.pitch = 0.05; plane.roll = -0.30; plane.speedMps = 52; plane.fuel = 86;
-      plane.verticalMps = 2.4; plane.propAngle = 0.7;
-      planeView = { x: 352, y: 458, scale: 0.84 };
+      plane.pitch = 0.04; plane.roll = -0.30; plane.speedMps = 54; plane.fuel = 86;
+      plane.verticalMps = 2.6; plane.propAngle = 0.7;
+      planeView = { x: 292, y: 456, scale: 0.85 };
       run.score = 1250; run.elapsed = 38; run.combo = 3;
     } else if (number === '2') {
-      /* short final: runway whole in perspective right of her wing,
-         approach lights + PAPI lit, on glide at dusk */
+      /* fog approach: dawn final through layered fog banks, the
+         sequenced flashers racing to the threshold, PAPI two-and-two,
+         the approach village lit up east of the runway */
       selectedAircraft = 0;
-      startMission(EMBER.MISSIONS[5]);
-      mood = 'dusk';
+      startMission(EMBER.MISSIONS[5]);   /* night-landing, flown at dawn */
+      mood = 'dawn';
       run.objectiveIndex = 1; run.score = 400; run.elapsed = 72;
-      plane = EMBER.createAircraftState({ x: -760, y: 162, z: -2280, heading: 0.18, throttle: 0.46 });
+      plane = EMBER.createAircraftState({ x: -742, y: 163, z: -2260, heading: 0.14, throttle: 0.46 });
       EMBER.applyAircraftStatsToPlane(plane, EMBER.aircraftByIndex(0));
-      plane.pitch = -0.04; plane.roll = 0.05; plane.speedMps = 38; plane.fuel = 64;
+      plane.pitch = -0.04; plane.roll = 0.06; plane.speedMps = 38; plane.fuel = 64;
       plane.verticalMps = -3.2; plane.propAngle = 2.1;
-      planeView = { x: 338, y: 464, scale: 0.74 };
+      planeView = { x: 330, y: 460, scale: 0.80 };
     } else if (number === '3') {
-      /* storm rescue: searchlight cone down to a real raft + survivor
-         + flare under the lighthouse, whitecaps, rain, lightning */
+      /* storm rescue: searchlight cone down to a big raft + survivor
+         + flare, wave crests rolling under the wing, rain, lightning,
+         vapour tearing off the Albatross wingtips */
       selectedAircraft = 2;
       startMission(EMBER.MISSIONS[3]);
-      plane = EMBER.createAircraftState({ x: 0, y: 120, z: -1550, heading: 0.25, throttle: 0.78 });
+      plane = EMBER.createAircraftState({ x: -40, y: 118, z: -1480, heading: 0.22, throttle: 0.78 });
       EMBER.applyAircraftStatsToPlane(plane, EMBER.aircraftByIndex(2));
-      plane.pitch = -0.02; plane.roll = 0.22; plane.speedMps = 42; plane.fuel = 71;
+      plane.pitch = -0.02; plane.roll = 0.26; plane.speedMps = 44; plane.fuel = 71;
       plane.verticalMps = 1.8; plane.propAngle = 4.0;
-      planeView = { x: 344, y: 452, scale: 0.76 };
+      planeView = { x: 330, y: 448, scale: 0.84 };
       run.score = 300; run.elapsed = 54;
+      searchlight.aimX = 820;
     } else if (number === '4') {
-      /* night mail drop over the lit harbour town: Kestrel foreground,
-         parcel under parachute, searchlight on the glowing zone */
+      /* neon night mail: Kestrel over the harbour, parcel under
+         parachute, steerable searchlight on the zone, the neon pier
+         with readable signs and reflections foreground right */
       selectedAircraft = 1;
       startMission(EMBER.MISSIONS[7]);
-      plane = EMBER.createAircraftState({ x: 200, y: 340, z: -1900, heading: 0.42, throttle: 0.62 });
+      plane = EMBER.createAircraftState({ x: 210, y: 335, z: -1880, heading: 0.40, throttle: 0.62 });
       EMBER.applyAircraftStatsToPlane(plane, EMBER.aircraftByIndex(1));
-      plane.pitch = 0.03; plane.roll = -0.18; plane.speedMps = 55; plane.fuel = 78;
+      plane.pitch = 0.03; plane.roll = -0.22; plane.speedMps = 57; plane.fuel = 78;
       plane.verticalMps = 1.2; plane.propAngle = 1.3;
-      planeView = { x: 336, y: 452, scale: 0.78 };
+      planeView = { x: 332, y: 448, scale: 0.86 };
       run.score = 900; run.elapsed = 64; run.combo = 2;
       run.parcelsLeft = 5;
       run.parcelsDropped.push({
-        x: 560, y: 300, z: -1450, vx: 20, vy: -6, vz: 40, spin: 1.2, settled: false,
+        x: 545, y: 292, z: -1480, vx: 20, vy: -6, vz: 40, spin: 1.2, settled: false,
       });
+      searchlight.aimX = 760;
     }
+    /* settle the v5 systems at their posed steady state */
+    camLag.roll = plane.roll; camLag.pitch = plane.pitch;
+    vapourIntensity = EMBER.vapourTargetIntensity(plane, mood);
     currentWind = EMBER.sampleWindAt(windField, plane, 12.5);
   }
   if (shotNumber) poseScreenshotState(shotNumber);
@@ -482,6 +528,17 @@
       stepMission(dt);
       if (mode === 'flying') handleGroundContact(EMBER.checkGroundContact(plane));
       sound.updateEngine(plane.throttle, plane.speedMps, plane.stalled, dt);
+      const aim = input.mouseAim();
+      if (aim.active) searchlight.aimX = aim.x;
+    }
+    /* v5 systems ease toward flight state every frame: the banking
+       camera trails attitude, vapour grows/fades with load + humidity */
+    if (!shotNumber) {
+      const camEase = 1 - Math.exp(-dt * 5.2);
+      camLag.roll += (plane.roll - camLag.roll) * camEase;
+      camLag.pitch += (plane.pitch - camLag.pitch) * camEase;
+      const vapourEase = 1 - Math.exp(-dt * 2.6);
+      vapourIntensity += (EMBER.vapourTargetIntensity(plane, mood) - vapourIntensity) * vapourEase;
     }
     renderFrame(timeSec);
     requestAnimationFrame(animationLoop);

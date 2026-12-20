@@ -122,7 +122,7 @@ EMBER.drawSearchlightCone = function drawSearchlightCone(ctx, cam, fromX, fromY,
   if (!q) return;
   const flicker = 0.85 + 0.15 * Math.sin(timeSec * 13);
   const cone = ctx.createLinearGradient(fromX, fromY, q.x, q.y);
-  cone.addColorStop(0, `rgba(255,246,200,${0.5 * flicker})`);
+  cone.addColorStop(0, `rgba(255,246,200,${0.66 * flicker})`);
   cone.addColorStop(1, 'rgba(255,246,200,.05)');
   ctx.fillStyle = cone;
   const spread = Math.max(72, 42000 / q.fwd);

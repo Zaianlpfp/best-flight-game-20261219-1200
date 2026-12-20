@@ -42,6 +42,27 @@ function paintPerspectiveWing(ctx, halfSpan, rootY, chord, tipRise, palette, lab
     ctx.lineTo(x * 0.96, rootY + chord * 0.62);
     ctx.stroke();
   }
+  /* v5 panel detail: aileron hinge line sweeping the trailing edge,
+     rivet rows along two spar lines, walkway stripes at the root */
+  if (halfSpan > 200) {
+  ctx.strokeStyle = 'rgba(52,26,22,.55)'; ctx.lineWidth = 2.6;
+  ctx.beginPath();
+  ctx.moveTo(-halfSpan * 0.94, tipY + chord * 0.52);
+  ctx.quadraticCurveTo(0, rootY + chord * 0.34, halfSpan * 0.94, tipY + chord * 0.52);
+  ctx.stroke();
+  ctx.fillStyle = 'rgba(60,32,24,.6)';
+  for (let x = -halfSpan + 30; x < halfSpan - 18; x += 24) {
+    const lift = Math.abs(x) * 0.045;
+    ctx.beginPath(); ctx.arc(x, rootY - chord * 0.30 + lift, 2.1, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.arc(x, rootY + chord * 0.16 + lift, 2.1, 0, 6.29); ctx.fill();
+  }
+  ctx.fillStyle = 'rgba(40,22,20,.5)';
+  [-1, 1].forEach((side) => {
+    for (let i = 0; i < 4; i++) {
+      ctx.fillRect(side * (52 + i * 17) - 5, rootY - chord * 0.34, 9, chord * 0.62);
+    }
+  });
+  }
   const sheen = ctx.createLinearGradient(0, rootY - chord, 0, rootY + chord);
   sheen.addColorStop(0, 'rgba(255,244,205,.5)');
   sheen.addColorStop(0.5, 'rgba(255,244,205,0)');
@@ -102,8 +123,8 @@ EMBER.drawAircraftShadowOnGround = function drawAircraftShadowOnGround(ctx, cam,
   const q = EMBER.projectPoint(cam, plane.x + 60, groundY + 2, plane.z + 130);
   if (!q) return;
   const heightAbove = Math.max(0, plane.y - groundY);
-  const size = Math.max(14, 150 - heightAbove * 0.22);
-  ctx.fillStyle = `rgba(18,20,44,${Math.max(0.10, 0.34 - heightAbove * 0.0005)})`;
+  const size = Math.max(18, 196 - heightAbove * 0.26);
+  ctx.fillStyle = `rgba(14,16,40,${Math.max(0.13, 0.44 - heightAbove * 0.0006)})`;
   ctx.beginPath(); ctx.ellipse(q.x, q.y, size, size * 0.30, -plane.roll * 0.5, 0, 6.29); ctx.fill();
   ctx.beginPath(); ctx.ellipse(q.x, q.y, size * 0.30, size * 0.52, 0, 0, 6.29); ctx.fill();
 };
@@ -118,6 +139,9 @@ EMBER.drawChaseViewAircraft = function drawChaseViewAircraft(ctx, plane, timeSec
   ctx.save();
   ctx.translate(cx, cy);
   ctx.rotate(plane.roll * 0.8);
+  /* v5: a whisper of shear with bank, so she reads three-quarter
+     chase view — one flank catching light — not a flat top-down icon */
+  ctx.transform(1, 0, -plane.roll * 0.20, 1, 0, 0);
   ctx.scale(s, s);
 
   /* wingtip contrails streaming back toward the camera */
@@ -186,6 +210,23 @@ EMBER.drawChaseViewAircraft = function drawChaseViewAircraft(ctx, plane, timeSec
   [[-34, -116, -50, -92], [34, -116, 50, -92]].forEach(([x1, y1, x2, y2]) => {
     ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
   });
+  /* v5: exhaust stacks glow with throttle, flickering on the beat of
+     the engine; a landing lamp burns in the cowling lip */
+  [[-50, -92], [50, -92]].forEach(([x, y], i) => {
+    const flicker = 0.72 + 0.28 * Math.sin(timeSec * 31 + i * 2.7);
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, 26);
+    glow.addColorStop(0, `rgba(255,150,60,${0.75 * plane.throttle * flicker})`);
+    glow.addColorStop(1, 'rgba(255,110,40,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath(); ctx.arc(x, y, 26, 0, 6.29); ctx.fill();
+    ctx.fillStyle = `rgba(255,214,150,${0.9 * plane.throttle})`;
+    ctx.beginPath(); ctx.arc(x, y, 4.6, 0, 6.29); ctx.fill();
+  });
+  const lampGlow = ctx.createRadialGradient(0, -148, 0, 0, -148, 44);
+  lampGlow.addColorStop(0, 'rgba(255,248,214,.85)');
+  lampGlow.addColorStop(1, 'rgba(255,240,190,0)');
+  ctx.fillStyle = lampGlow;
+  ctx.beginPath(); ctx.ellipse(0, -148, 44, 20, 0, 0, 6.29); ctx.fill();
   drawPropellerBlur(ctx, plane, timeSec);
   if (sea) { /* cabin windows down the hull */
     ctx.fillStyle = 'rgba(170,225,255,.95)';
@@ -245,8 +286,17 @@ EMBER.drawChaseViewAircraft = function drawChaseViewAircraft(ctx, plane, timeSec
     ctx.fillStyle = glass;
     ctx.beginPath(); ctx.ellipse(0, -34, 30, 46, 0, 0, 6.29); ctx.fill();
     ctx.strokeStyle = pal.bodyDark; ctx.lineWidth = 4; ctx.stroke();
-    ctx.strokeStyle = 'rgba(255,255,255,.8)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
+    /* pilot silhouette under the glass, helmet and shoulders */
+    ctx.fillStyle = 'rgba(24,32,52,.88)';
+    ctx.beginPath(); ctx.arc(0, -46, 11.5, 0, 6.29); ctx.fill();
+    ctx.beginPath(); ctx.ellipse(0, -20, 17, 15, 0, 0, 6.29); ctx.fill();
+    ctx.strokeStyle = 'rgba(255,255,255,.85)'; ctx.lineWidth = 5; ctx.lineCap = 'round';
     ctx.beginPath(); ctx.moveTo(-14, -66); ctx.quadraticCurveTo(-20, -30, -12, 2); ctx.stroke();
+    /* v5: second, warmer reflection streak — sunset on the canopy */
+    ctx.strokeStyle = 'rgba(255,196,130,.75)'; ctx.lineWidth = 3.4;
+    ctx.beginPath(); ctx.moveTo(13, -62); ctx.quadraticCurveTo(19, -28, 12, 0); ctx.stroke();
+    ctx.fillStyle = 'rgba(255,255,255,.9)';
+    ctx.beginPath(); ctx.ellipse(-11, -58, 4.5, 8, 0.35, 0, 6.29); ctx.fill();
   } else {
     ctx.fillStyle = '#33200f';
     ctx.beginPath(); ctx.ellipse(0, -24, 38, 34, 0, 0, 6.29); ctx.fill();
@@ -347,6 +397,19 @@ EMBER.drawChaseViewAircraft = function drawChaseViewAircraft(ctx, plane, timeSec
   drawNavLamp(ctx, -upperSpan, mono ? -34 : -66, 'rgba(255,60,50,A)', timeSec, 0);
   drawNavLamp(ctx, upperSpan, mono ? -34 : -66, 'rgba(60,255,140,A)', timeSec, 2.4);
   drawNavLamp(ctx, 0, 140, 'rgba(255,250,220,A)', timeSec, 4.2);
+  /* v5: white wingtip strobes, the real double-flash pattern */
+  const strobePhase = (timeSec * 0.9) % 1;
+  if (strobePhase < 0.045 || (strobePhase > 0.11 && strobePhase < 0.155)) {
+    [-upperSpan, upperSpan].forEach((x) => {
+      const y = mono ? -34 : -66;
+      const flash = ctx.createRadialGradient(x, y, 0, x, y, 52);
+      flash.addColorStop(0, 'rgba(255,255,255,.95)');
+      flash.addColorStop(0.3, 'rgba(220,238,255,.45)');
+      flash.addColorStop(1, 'rgba(220,238,255,0)');
+      ctx.fillStyle = flash;
+      ctx.beginPath(); ctx.arc(x, y, 52, 0, 6.29); ctx.fill();
+    });
+  }
   ctx.restore();
 };
 EMBER.drawEmberwingBiplane = EMBER.drawChaseViewAircraft;

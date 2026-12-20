@@ -8,7 +8,7 @@ EMBER.createInputControls = function createInputControls(canvas, onTapAction) {
   const mouse = { x: 0, y: 0, active: false };
   const tapKeys = {
     Space: 'action', KeyP: 'pause', KeyR: 'restart', KeyM: 'mute',
-    Enter: 'confirm', Escape: 'menu', KeyC: 'camera',
+    Enter: 'confirm', Escape: 'menu', KeyC: 'camera', KeyL: 'searchlight',
   };
   window.addEventListener('keydown', (event) => {
     if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(event.code)) event.preventDefault();
@@ -47,5 +47,9 @@ EMBER.createInputControls = function createInputControls(canvas, onTapAction) {
       return { throttleDelta, pitchInput, rollInput };
     },
     isHeld(code) { return held.has(code); },
+    /* mouse position in canvas pixels, for aiming the searchlight */
+    mouseAim() {
+      return { x: (mouse.x + 1) / 2 * 1280, y: (mouse.y + 1) / 2 * 720, active: mouse.active };
+    },
   };
 };
